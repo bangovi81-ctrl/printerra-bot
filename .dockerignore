@@ -1,0 +1,9 @@
+target/
+.git/
+.idea/
+storage/
+.env
+.env.*
+*.log
+*.pem
+*.key

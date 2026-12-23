@@ -1,0 +1,20 @@
+services:
+  db:
+    image: postgres:16
+    container_name: printerra-postgres
+
+    environment:
+      POSTGRES_DB: printerra
+      POSTGRES_USER: printerra
+      POSTGRES_PASSWORD: ${DB_PASSWORD}
+
+    ports:
+      - "127.0.0.1:5432:5432"
+
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+
+    restart: unless-stopped
+
+volumes:
+  postgres_data:

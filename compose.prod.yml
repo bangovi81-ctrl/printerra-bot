@@ -1,0 +1,50 @@
+services:
+
+  db:
+    image: postgres:16
+
+    restart: unless-stopped
+
+    environment:
+      POSTGRES_DB: printerra
+      POSTGRES_USER: printerra
+      POSTGRES_PASSWORD: ${DB_PASSWORD:?Required}
+
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+
+    healthcheck:
+      test:
+        - CMD-SHELL
+        - pg_isready -U printerra -d printerra
+      interval: 5s
+      timeout: 5s
+      retries: 10
+
+  app:
+    image: ${APP_IMAGE:?Required}
+
+    restart: unless-stopped
+
+    environment:
+      SPRING_DATASOURCE_URL: jdbc:postgresql://db:5432/printerra
+      SPRING_DATASOURCE_USERNAME: printerra
+
+      DB_PASSWORD: ${DB_PASSWORD:?Required}
+
+      TELEGRAM_BOT_TOKEN: ${TELEGRAM_BOT_TOKEN:?Required}
+
+      TELEGRAM_ALLOWED_USER_IDS: ${TELEGRAM_ALLOWED_USER_IDS:?Required}
+
+      FILE_STORAGE_ROOT: /app/storage
+
+    volumes:
+      - printerra_storage:/app/storage
+
+    depends_on:
+      db:
+        condition: service_healthy
+
+volumes:
+  postgres_data:
+  printerra_storage:
