@@ -133,7 +133,7 @@ public class OrderListHandler {
         };
 
         String imageSizes = order.getOtherFile() != null
-                ? "• " + order.getOtherFile().getOriginalFilename() + " — размер не требуется"
+                ? "• " + order.getOtherFile().getOriginalFilename() + " — размер должен быть указан внутри файла или в описании"
                 : order.getImages()
                 .stream()
                 .map(image ->
