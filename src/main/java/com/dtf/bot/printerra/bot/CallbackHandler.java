@@ -36,7 +36,6 @@ public class CallbackHandler {
     private final OrderFormService orderFormService;
     private final OrderService orderService;
     private final SessionService sessionService;
-    private final KeyboardSupport keyboardSupport;
     private final MainMenuKeyboardFactory mainMenuKeyboardFactory;
 
     private final CreateOrderKeyboardFactory createOrderKeyboardFactory;

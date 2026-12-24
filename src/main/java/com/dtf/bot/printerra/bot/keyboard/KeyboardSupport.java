@@ -1,11 +1,9 @@
 package com.dtf.bot.printerra.bot.keyboard;
 
-import org.springframework.stereotype.Component;
 import org.telegram.telegrambots.meta.api.objects.replykeyboard.InlineKeyboardMarkup;
 import org.telegram.telegrambots.meta.api.objects.replykeyboard.buttons.InlineKeyboardButton;
 import org.telegram.telegrambots.meta.api.objects.replykeyboard.buttons.InlineKeyboardRow;
 
-@Component
 public final class KeyboardSupport {
 
     private KeyboardSupport() {
