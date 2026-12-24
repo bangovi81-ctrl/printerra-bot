@@ -1,5 +1,6 @@
 package com.dtf.bot.printerra.bot;
 
+import com.dtf.bot.printerra.bot.keyboard.*;
 import com.dtf.bot.printerra.dto.OrderDraft;
 import com.dtf.bot.printerra.entity.Order;
 import com.dtf.bot.printerra.enums.BotState;
@@ -35,7 +36,16 @@ public class CallbackHandler {
     private final OrderFormService orderFormService;
     private final OrderService orderService;
     private final SessionService sessionService;
-    private final KeyboardFactory keyboardFactory;
+    private final KeyboardSupport keyboardSupport;
+    private final MainMenuKeyboardFactory mainMenuKeyboardFactory;
+
+    private final CreateOrderKeyboardFactory createOrderKeyboardFactory;
+
+    private final FindOrderKeyboardFactory findOrderKeyboardFactory;
+
+    private final EditOrderKeyboardFactory editOrderKeyboardFactory;
+
+    private final DeleteOrderKeyboardFactory deleteOrderKeyboardFactory;
     private final OrderMapper orderMapper;
     private final OrderListHandler orderListHandler;
 
@@ -67,7 +77,7 @@ public class CallbackHandler {
 
                     send(chatId,
                             "Введите пятизначный ID заказа",
-                            keyboardFactory.cancelOnly());
+                            KeyboardSupport.cancelOnly());
                 }
 
                 case "READ" -> {
@@ -78,7 +88,7 @@ public class CallbackHandler {
 
                     send(chatId,
                             "Введите ID заказа для поиска",
-                            keyboardFactory.cancelOnly());
+                            KeyboardSupport.cancelOnly());
                 }
 
                 case "UPDATE" -> {
@@ -89,7 +99,7 @@ public class CallbackHandler {
 
                     send(chatId,
                             "Введите ID заказа для редактирования",
-                            keyboardFactory.cancelOnly());
+                            KeyboardSupport.cancelOnly());
                 }
 
                 case "DELETE" -> {
@@ -100,7 +110,7 @@ public class CallbackHandler {
 
                     send(chatId,
                             "Введите ID заказа для удаления",
-                            keyboardFactory.cancelOnly());
+                            KeyboardSupport.cancelOnly());
                 }
 
                 case "SIZE" -> handleSize(
@@ -144,7 +154,7 @@ public class CallbackHandler {
 
                     send(chatId,
                             "Операция отменена",
-                            keyboardFactory.mainMenu());
+                            mainMenuKeyboardFactory.mainMenu());
                 }
                 case "ORDERS" -> {
 
@@ -175,7 +185,7 @@ public class CallbackHandler {
                     send(
                             chatId,
                             "Выберите категорию заказов:",
-                            keyboardFactory.ordersFilterMenu()
+                            findOrderKeyboardFactory.ordersFilterMenu()
                     );
                 }
                 case "ORDERS_BACK" -> {
@@ -185,7 +195,7 @@ public class CallbackHandler {
                     send(
                             chatId,
                             "Главное меню:",
-                            keyboardFactory.mainMenu()
+                            mainMenuKeyboardFactory.mainMenu()
                     );
                 }
                 default -> send(
@@ -228,13 +238,13 @@ public class CallbackHandler {
 
             send(chatId,
                     "Введите ширину изображения в миллиметрах:",
-                    keyboardFactory.cancelOnly());
+                    KeyboardSupport.cancelOnly());
 
         } else {
 
             send(chatId,
                     "Желаете ли вы добавить ещё одну картинку?",
-                    keyboardFactory.moreImages());
+                    createOrderKeyboardFactory.moreImages());
         }
     }
 
@@ -258,13 +268,13 @@ public class CallbackHandler {
 
             send(chatId,
                     "Отправьте одно изображение как файл",
-                    keyboardFactory.cancelOnly());
+                    KeyboardSupport.cancelOnly());
 
         } else {
 
             send(chatId,
                     "Введите номер телефона клиента:",
-                    keyboardFactory.cancelOnly());
+                    KeyboardSupport.cancelOnly());
         }
     }
 
@@ -281,7 +291,7 @@ public class CallbackHandler {
 
         send(chatId,
                 "Введите описание заказа:",
-                keyboardFactory.cancelOnly());
+                 KeyboardSupport.cancelOnly());
     }
 
     // Подтверждение создания заказа
@@ -304,7 +314,7 @@ public class CallbackHandler {
         send(chatId,
                 "Заказ №" + order.getOrderId()
                         + " успешно создан!",
-                keyboardFactory.mainMenu());
+                mainMenuKeyboardFactory.mainMenu());
     }
 
     // Подтверждение удаления заказа
@@ -332,7 +342,7 @@ public class CallbackHandler {
 
         send(chatId,
                 "Заказ №" + orderId + " удалён",
-                keyboardFactory.mainMenu());
+                mainMenuKeyboardFactory.mainMenu());
     }
 
     // Выбор редактируемого поля
@@ -358,24 +368,22 @@ public class CallbackHandler {
 
             case "PHONE" -> {
                 text = "Введите новый номер телефона:";
-                keyboard = keyboardFactory.cancelOnly();
+                keyboard = KeyboardSupport.cancelOnly();
             }
 
             case "DESCRIPTION" -> {
                 text = "Введите новое описание:";
-                keyboard = keyboardFactory.cancelOnly();
+                keyboard = KeyboardSupport.cancelOnly();
             }
 
             case "PICKUP_POINT" -> {
                 text = "Выберите новый пункт выдачи:";
-                keyboard =
-                        keyboardFactory.editPickupPoints(orderId);
+                keyboard = KeyboardSupport.cancelOnly();
             }
 
             case "STATUS" -> {
                 text = "Выберите новый статус заказа:";
-                keyboard =
-                        keyboardFactory.editStatuses(orderId);
+                keyboard = KeyboardSupport.cancelOnly();
             }
 
             default -> throw new InvalidOrderException(
@@ -441,7 +449,7 @@ public class CallbackHandler {
 
         send(chatId,
                 "Заказ №" + orderId + " успешно обновлён",
-                keyboardFactory.mainMenu());
+                mainMenuKeyboardFactory.mainMenu());
     }
 
     // Проверка состояния пользователя

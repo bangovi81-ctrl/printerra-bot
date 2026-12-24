@@ -1,6 +1,7 @@
 package com.dtf.bot.printerra.bot;
 
 
+import com.dtf.bot.printerra.bot.keyboard.*;
 import com.dtf.bot.printerra.config.FileStorageConfig;
 import com.dtf.bot.printerra.dto.ImageDraft;
 import com.dtf.bot.printerra.dto.OrderDraft;
@@ -33,6 +34,7 @@ import org.telegram.telegrambots.meta.generics.TelegramClient;
 import java.io.IOException;
 import java.io.InputStream;
 import java.math.BigDecimal;
+import java.security.Key;
 
 @Slf4j
 @Component
@@ -44,7 +46,10 @@ public class MessageHandler {
     private final OrderFormService orderFormService;
     private final OrderService orderService;
     private final OrderMapper orderMapper;
-    private final KeyboardFactory keyboardFactory;
+    private final MainMenuKeyboardFactory mainMenuKeyboardFactory;
+    private final CreateOrderKeyboardFactory createOrderKeyboardFactory;
+    private final EditOrderKeyboardFactory editOrderKeyboardFactory;
+    private final DeleteOrderKeyboardFactory deleteOrderKeyboardFactory;
     private final FileStorageService fileStorageService;
     private final FileStorageConfig fileStorageConfig;
 
@@ -82,7 +87,7 @@ public class MessageHandler {
                 case WAITING_IMAGE_SIZE -> send(
                         chatId,
                         "Выберите размер изображения:",
-                        keyboardFactory.imageSizes()
+                        createOrderKeyboardFactory.imageSizes()
                 );
 
                 case WAITING_CUSTOM_WIDTH -> handleCustomWidth(
@@ -96,7 +101,7 @@ public class MessageHandler {
                 case WAITING_MORE_IMAGES -> send(
                         chatId,
                         "Желаете ли вы добавить ещё одну картинку?",
-                        keyboardFactory.moreImages()
+                        createOrderKeyboardFactory.moreImages()
                 );
 
                 case WAITING_PHONE -> handlePhone(
@@ -106,7 +111,7 @@ public class MessageHandler {
                 case WAITING_PICKUP_POINT -> send(
                         chatId,
                         "Выберите пункт выдачи:",
-                        keyboardFactory.pickupPoints()
+                        createOrderKeyboardFactory.pickupPoints()
                 );
 
                 case WAITING_DESCRIPTION -> handleDescription(
@@ -127,7 +132,7 @@ public class MessageHandler {
                 case WAITING_EDIT_FIELD -> send(
                         chatId,
                         "Выберите поле для редактирования:",
-                        keyboardFactory.editFields()
+                        editOrderKeyboardFactory.editFields()
                 );
 
                 case WAITING_EDIT_VALUE -> handleEditValue(
@@ -142,7 +147,7 @@ public class MessageHandler {
                         chatId,
                         "Подтвердите удаление заказа №"
                                 + session.getSelectedOrderId(),
-                        keyboardFactory.confirmDelete(
+                        deleteOrderKeyboardFactory.confirmDelete(
                                 session.getSelectedOrderId()
                         )
                 );
@@ -194,7 +199,7 @@ public class MessageHandler {
                     send(chatId,
                             "У вас есть незавершённая операция. "
                                     + "Введите /cancel для её отмены.",
-                            keyboardFactory.cancelOnly());
+                            KeyboardSupport.cancelOnly());
                 }
 
                 return true;
@@ -228,7 +233,7 @@ public class MessageHandler {
                         Отправьте только одно изображение как файл.
                         Допустимые форматы: PNG и JPEG.
                         Не отправляйте изображения альбомом.""",
-                keyboardFactory.cancelOnly());
+                KeyboardSupport.cancelOnly());
     }
 
     // Загрузка изображения
@@ -266,8 +271,6 @@ public class MessageHandler {
         String fileId =
                 message.getDocument().getFileId();
 
-        boolean accepted = false;
-
         try {
 
             GetFile request = GetFile.builder()
@@ -290,7 +293,6 @@ public class MessageHandler {
 
                 orderFormService.addImage(userId, input);
 
-                accepted = true;
             }
 
         } catch (TelegramApiException e) {
@@ -306,7 +308,7 @@ public class MessageHandler {
 
         send(chatId,
                 "Изображение загружено. Выберите размер:",
-                keyboardFactory.imageSizes());
+                createOrderKeyboardFactory.imageSizes());
     }
 
     // Получение собственной ширины
@@ -319,7 +321,7 @@ public class MessageHandler {
 
         send(chatId,
                 "Введите высоту изображения в миллиметрах:",
-                keyboardFactory.cancelOnly());
+                KeyboardSupport.cancelOnly());
     }
 
     // Получение собственной высоты
@@ -332,7 +334,7 @@ public class MessageHandler {
 
         send(chatId,
                 "Желаете ли вы добавить ещё одну картинку?",
-                keyboardFactory.moreImages());
+                createOrderKeyboardFactory.moreImages());
     }
 
     // Получение телефона
@@ -347,7 +349,7 @@ public class MessageHandler {
 
         send(chatId,
                 "Выберите пункт выдачи:",
-                keyboardFactory.pickupPoints());
+                createOrderKeyboardFactory.pickupPoints());
     }
 
     // Получение описания
@@ -371,7 +373,7 @@ public class MessageHandler {
 
         send(chatId,
                 formatDraft(draft),
-                keyboardFactory.confirmCreate(draft.getOrderId()));
+                createOrderKeyboardFactory.confirmCreate(draft.getOrderId()));
     }
 
     // Поиск заказа
@@ -409,7 +411,7 @@ public class MessageHandler {
         send(chatId,
                 formatOrder(order)
                         + "\n\nВыберите поле для редактирования:",
-                keyboardFactory.editFields());
+                editOrderKeyboardFactory.editFields());
     }
 
     // Редактирование текстовых полей
@@ -434,7 +436,7 @@ public class MessageHandler {
 
             send(chatId,
                     "Выберите пункт выдачи:",
-                    keyboardFactory.editPickupPoints(orderId));
+                    editOrderKeyboardFactory.editPickupPoints(orderId));
 
             return;
         }
@@ -443,7 +445,7 @@ public class MessageHandler {
 
             send(chatId,
                     "Выберите статус:",
-                    keyboardFactory.editStatuses(orderId));
+                    editOrderKeyboardFactory.editStatuses(orderId));
 
             return;
         }
@@ -473,7 +475,7 @@ public class MessageHandler {
 
         send(chatId,
                 "Заказ №" + orderId + " успешно обновлён",
-                keyboardFactory.mainMenu());
+                mainMenuKeyboardFactory.mainMenu());
     }
 
     // Получение ID для удаления
@@ -495,7 +497,7 @@ public class MessageHandler {
         send(chatId,
                 formatOrder(order)
                         + "\n\nВы уверены, что хотите удалить заказ?",
-                keyboardFactory.confirmDelete(orderId));
+                deleteOrderKeyboardFactory.confirmDelete(orderId));
     }
 
     // Получение текста сообщения
@@ -639,7 +641,7 @@ public class MessageHandler {
 
         send(chatId,
                 "Printerra — выберите действие:",
-                keyboardFactory.mainMenu());
+                mainMenuKeyboardFactory.mainMenu());
     }
 
     // Отправка сообщения в Telegram

@@ -1,5 +1,7 @@
 package com.dtf.bot.printerra.bot;
 
+import com.dtf.bot.printerra.bot.keyboard.FindOrderKeyboardFactory;
+import com.dtf.bot.printerra.bot.keyboard.MainMenuKeyboardFactory;
 import com.dtf.bot.printerra.entity.Order;
 import com.dtf.bot.printerra.enums.OrderStatus;
 import com.dtf.bot.printerra.service.OrderService;
@@ -20,7 +22,8 @@ import java.util.stream.Collectors;
 public class OrderListHandler {
     private final OrderService orderService;
     private final TelegramClient telegramClient;
-    private final KeyboardFactory keyboardFactory;
+    private final FindOrderKeyboardFactory findOrderKeyboardFactory;
+    private final MainMenuKeyboardFactory mainMenuKeyboardFactory;
 
     private static final int MAX_MESSAGE_LENGTH = 4000;
 
@@ -49,7 +52,7 @@ public class OrderListHandler {
                     sendLongMessage(
                             chatId,
                             "Главное меню:",
-                            keyboardFactory.mainMenu()
+                            mainMenuKeyboardFactory.mainMenu()
                     );
 
                 } catch (TelegramApiException e) {
@@ -100,7 +103,7 @@ public class OrderListHandler {
         }
 
         InlineKeyboardMarkup keyboard =
-                keyboardFactory.ordersMenu(
+                findOrderKeyboardFactory.ordersMenu(
                         filter,
                         pageNumber,
                         orders.hasPrevious(),
@@ -166,25 +169,7 @@ public class OrderListHandler {
 
         while (start < text.length()) {
 
-            int end = Math.min(
-                    start + MAX_MESSAGE_LENGTH,
-                    text.length()
-            );
-
-            if (end < text.length()) {
-
-                int lastNewLine =
-                        text.lastIndexOf('\n', end - 1);
-
-                if (lastNewLine > start) {
-                    end = lastNewLine + 1;
-                }
-
-                if (Character.isHighSurrogate(
-                        text.charAt(end - 1))) {
-                    end--;
-                }
-            }
+            int end = getEnd(text,start);
 
             boolean lastMessage = end == text.length();
 
@@ -200,5 +185,28 @@ public class OrderListHandler {
 
             start = end;
         }
+    }
+
+    private static int getEnd(String text, int start) {
+        int end = Math.min(
+                start + MAX_MESSAGE_LENGTH,
+                text.length()
+        );
+
+        if (end < text.length()) {
+
+            int lastNewLine =
+                    text.lastIndexOf('\n', end - 1);
+
+            if (lastNewLine > start) {
+                end = lastNewLine + 1;
+            }
+
+            if (Character.isHighSurrogate(
+                    text.charAt(end - 1))) {
+                end--;
+            }
+        }
+        return end;
     }
 }
