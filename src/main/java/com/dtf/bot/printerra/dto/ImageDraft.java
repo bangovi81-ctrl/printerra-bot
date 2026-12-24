@@ -12,6 +12,7 @@ import java.util.UUID;
 public class ImageDraft {
     private UUID imageUuid = UUID.randomUUID();
     private String filePath;
+    private String originalFilename;
     private ImageSize sizeType;
     private BigDecimal widthMm;
     private BigDecimal heightMm;
@@ -19,6 +20,8 @@ public class ImageDraft {
     public boolean isComplete(){
         return filePath != null
                 && !filePath.isBlank()
+                && originalFilename != null
+                && !originalFilename.isBlank()
                 && sizeType != null
                 && widthMm != null
                 && widthMm.signum() > 0

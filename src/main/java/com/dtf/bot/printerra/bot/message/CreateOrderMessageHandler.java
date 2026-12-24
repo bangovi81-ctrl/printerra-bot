@@ -5,6 +5,7 @@ import com.dtf.bot.printerra.bot.keyboard.KeyboardSupport;
 import com.dtf.bot.printerra.config.FileStorageConfig;
 import com.dtf.bot.printerra.dto.OrderDraft;
 import com.dtf.bot.printerra.enums.BotState;
+import com.dtf.bot.printerra.enums.AttachmentMode;
 import com.dtf.bot.printerra.exception.FileStorageException;
 import com.dtf.bot.printerra.exception.InvalidOrderException;
 import com.dtf.bot.printerra.service.OrderFormService;
@@ -55,11 +56,13 @@ public class CreateOrderMessageHandler implements MessageStateHandler {
     public Set<BotState> states() {
         return Set.of(
                 BotState.WAITING_ORDER_ID,
+                BotState.WAITING_ATTACHMENT_MODE,
+                BotState.WAITING_FILE_COUNT,
+                BotState.WAITING_OTHER_FILE,
                 BotState.WAITING_IMAGE,
                 BotState.WAITING_IMAGE_SIZE,
                 BotState.WAITING_CUSTOM_WIDTH,
                 BotState.WAITING_CUSTOM_HEIGHT,
-                BotState.WAITING_MORE_IMAGES,
                 BotState.WAITING_PHONE,
                 BotState.WAITING_PICKUP_POINT,
                 BotState.WAITING_DESCRIPTION,
@@ -76,19 +79,17 @@ public class CreateOrderMessageHandler implements MessageStateHandler {
 
         switch (context.session().getState()) {
             case WAITING_ORDER_ID -> handleOrderId(message, userId, chatId);
-            case WAITING_IMAGE -> handleImage(message, userId, chatId);
+            case WAITING_ATTACHMENT_MODE -> sender.send(chatId,
+                    "Выберите тип вложения:", createOrderKeyboardFactory.attachmentModes());
+            case WAITING_FILE_COUNT -> handleFileCount(context);
+            case WAITING_IMAGE, WAITING_OTHER_FILE -> handleImage(context);
             case WAITING_IMAGE_SIZE -> sender.send(
                     chatId,
                     "Выберите размер изображения:",
-                    createOrderKeyboardFactory.imageSizes()
+                    createOrderKeyboardFactory.imageSizes(context.session().getOrderDraft().getCurrentImage().getImageUuid())
             );
             case WAITING_CUSTOM_WIDTH -> handleCustomWidth(message, userId, chatId);
-            case WAITING_CUSTOM_HEIGHT -> handleCustomHeight(message, userId, chatId);
-            case WAITING_MORE_IMAGES -> sender.send(
-                    chatId,
-                    "Желаете ли вы добавить ещё одну картинку?",
-                    createOrderKeyboardFactory.moreImages()
-            );
+            case WAITING_CUSTOM_HEIGHT -> handleCustomHeight(context);
             case WAITING_PHONE -> handlePhone(message, userId, chatId);
             case WAITING_PICKUP_POINT -> sender.send(
                     chatId,
@@ -110,16 +111,25 @@ public class CreateOrderMessageHandler implements MessageStateHandler {
 
         orderFormService.setOrderId(userId, orderId);
 
-        sender.send(chatId,
-                """
-                        Отправьте только одно изображение как файл.
-                        Допустимые форматы: PNG и JPEG.
-                        Не отправляйте изображения альбомом.""",
+        sender.send(chatId, "Выберите тип вложения:",
+                createOrderKeyboardFactory.attachmentModes());
+    }
+
+    private void handleFileCount(MessageContext context) {
+        String value = requireText(context.message());
+        if (!value.matches("[0-9]{1,9}")) {
+            throw new InvalidOrderException("Введите целое число от 2 до " + AttachmentMode.MAX_FILES);
+        }
+        orderFormService.setFileCount(context.userId(), Integer.parseInt(value));
+        sender.send(context.chatId(), CreateOrderPrompts.nextFileOrPhone(context.session()),
                 KeyboardSupport.cancelOnly());
     }
 
-    private void handleImage(
-            Message message, Long userId, Long chatId) {
+    private void handleImage(MessageContext context) {
+        Message message = context.message();
+        Long userId = context.userId();
+        Long chatId = context.chatId();
+        boolean other = context.session().getState() == BotState.WAITING_OTHER_FILE;
 
         if (message.getMediaGroupId() != null) {
 
@@ -132,7 +142,7 @@ public class CreateOrderMessageHandler implements MessageStateHandler {
         if (!message.hasDocument()) {
 
             throw new InvalidOrderException(
-                    "Отправьте изображение как файл (документ), "
+                    "Отправьте файл как документ Telegram, "
                             + "а не как обычную фотографию."
             );
         }
@@ -172,7 +182,12 @@ public class CreateOrderMessageHandler implements MessageStateHandler {
                                  telegramFile.getFilePath()
                          )) {
 
-                orderFormService.addImage(userId, input);
+                String filename = message.getDocument().getFileName();
+                if (other) {
+                    orderFormService.addOtherFile(userId, input, filename);
+                } else {
+                    orderFormService.addImage(userId, input, filename);
+                }
 
             }
 
@@ -187,9 +202,14 @@ public class CreateOrderMessageHandler implements MessageStateHandler {
             log.warn("Ошибка закрытия потока изображения");
         }
 
-        sender.send(chatId,
-                "Изображение загружено. Выберите размер:",
-                createOrderKeyboardFactory.imageSizes());
+        if (other) {
+            sender.send(chatId, CreateOrderPrompts.nextFileOrPhone(context.session()),
+                    KeyboardSupport.cancelOnly());
+        } else {
+            sender.send(chatId, "Файл загружен. Укажите размер:",
+                    createOrderKeyboardFactory.imageSizes(
+                            context.session().getOrderDraft().getCurrentImage().getImageUuid()));
+        }
     }
 
     private void handleCustomWidth(
@@ -204,16 +224,11 @@ public class CreateOrderMessageHandler implements MessageStateHandler {
                 KeyboardSupport.cancelOnly());
     }
 
-    private void handleCustomHeight(
-            Message message, Long userId, Long chatId) {
-
-        BigDecimal height = parseDimension(message);
-
-        orderFormService.setCustomHeight(userId, height);
-
-        sender.send(chatId,
-                "Желаете ли вы добавить ещё одну картинку?",
-                createOrderKeyboardFactory.moreImages());
+    private void handleCustomHeight(MessageContext context) {
+        BigDecimal height = parseDimension(context.message());
+        orderFormService.setCustomHeight(context.userId(), height);
+        sender.send(context.chatId(), CreateOrderPrompts.nextFileOrPhone(context.session()),
+                KeyboardSupport.cancelOnly());
     }
 
     private void handlePhone(

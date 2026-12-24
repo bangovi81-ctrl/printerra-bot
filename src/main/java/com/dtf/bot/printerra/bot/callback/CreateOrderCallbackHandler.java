@@ -6,6 +6,9 @@ import com.dtf.bot.printerra.bot.keyboard.MainMenuKeyboardFactory;
 import com.dtf.bot.printerra.dto.OrderDraft;
 import com.dtf.bot.printerra.entity.Order;
 import com.dtf.bot.printerra.enums.ImageSize;
+import com.dtf.bot.printerra.enums.AttachmentMode;
+import com.dtf.bot.printerra.enums.BotState;
+import com.dtf.bot.printerra.bot.message.CreateOrderPrompts;
 import com.dtf.bot.printerra.enums.PickupPoint;
 import com.dtf.bot.printerra.exception.InvalidOrderException;
 import com.dtf.bot.printerra.service.OrderFormService;
@@ -38,7 +41,7 @@ public class CreateOrderCallbackHandler implements CallbackActionHandler {
     @Override
     public Set<String> actions() {
         return Set.of(
-                "CREATE", "SIZE", "MORE", "PICKUP", "CONFIRM_CREATE"
+                "CREATE", "ATTACHMENT", "SIZE", "PICKUP", "CONFIRM_CREATE"
         );
     }
 
@@ -48,7 +51,7 @@ public class CreateOrderCallbackHandler implements CallbackActionHandler {
         switch (context.action()) {
             case "CREATE" -> startOrder(context);
             case "SIZE" -> handleSize(context, context.argument(1));
-            case "MORE" -> handleMoreImages(context, context.argument(1));
+            case "ATTACHMENT" -> handleAttachmentMode(context, context.argument(1));
             case "PICKUP" -> handlePickupPoint(context, context.argument(1));
             case "CONFIRM_CREATE" -> confirmCreate(
                     context,
@@ -71,6 +74,11 @@ public class CreateOrderCallbackHandler implements CallbackActionHandler {
 
     private void handleSize(CallbackContext context, String value) {
 
+        context.requireState(BotState.WAITING_IMAGE_SIZE);
+        if (!context.session().getOrderDraft().getCurrentImage().getImageUuid().toString()
+                .equals(context.argument(2))) {
+            throw new InvalidOrderException("Кнопка относится к другому файлу");
+        }
         ImageSize size = ImageSize.valueOf(value);
 
         orderFormService.setImageSize(context.userId(), size);
@@ -81,32 +89,21 @@ public class CreateOrderCallbackHandler implements CallbackActionHandler {
                     KeyboardSupport.cancelOnly());
         } else {
             sender.send(context.chatId(),
-                    "Желаете ли вы добавить ещё одну картинку?",
-                    createOrderKeyboardFactory.moreImages());
+                    CreateOrderPrompts.nextFileOrPhone(context.session()),
+                    KeyboardSupport.cancelOnly());
         }
     }
 
-    private void handleMoreImages(CallbackContext context, String value) {
-
-        boolean answer = switch (value) {
-            case "YES" -> true;
-            case "NO" -> false;
-            default -> throw new InvalidOrderException(
-                    "Необходимо выбрать Да или Нет"
-            );
+    private void handleAttachmentMode(CallbackContext context, String value) {
+        AttachmentMode mode = AttachmentMode.valueOf(value);
+        orderFormService.setAttachmentMode(context.userId(), mode);
+        String prompt = switch (mode) {
+            case SINGLE -> CreateOrderPrompts.nextFileOrPhone(context.session());
+            case MULTIPLE -> "Укажите количество файлов (целое число от 2 до "
+                    + AttachmentMode.MAX_FILES + "):";
+            case OTHER -> "Пришлите файл как документ Telegram.";
         };
-
-        orderFormService.addMoreImages(context.userId(), answer);
-
-        if (answer) {
-            sender.send(context.chatId(),
-                    "Отправьте одно изображение как файл",
-                    KeyboardSupport.cancelOnly());
-        } else {
-            sender.send(context.chatId(),
-                    "Введите номер телефона клиента:",
-                    KeyboardSupport.cancelOnly());
-        }
+        sender.send(context.chatId(), prompt, KeyboardSupport.cancelOnly());
     }
 
     private void handlePickupPoint(CallbackContext context, String value) {

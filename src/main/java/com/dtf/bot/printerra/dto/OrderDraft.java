@@ -1,5 +1,6 @@
 package com.dtf.bot.printerra.dto;
 
+import com.dtf.bot.printerra.enums.AttachmentMode;
 import com.dtf.bot.printerra.enums.OrderStatus;
 import com.dtf.bot.printerra.enums.PickupPoint;
 import lombok.Getter;
@@ -18,6 +19,9 @@ public class OrderDraft {
     private OrderStatus status = OrderStatus.OPEN;
     private List<ImageDraft> images = new ArrayList<>();
 
+    private AttachmentMode attachmentMode;
+    private int expectedFileCount;
+    private OrderFileDraft otherFile;
     private ImageDraft currentImage;
 
     public void completeCurrentImage() {

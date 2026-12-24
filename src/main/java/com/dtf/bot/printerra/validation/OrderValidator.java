@@ -2,6 +2,8 @@ package com.dtf.bot.printerra.validation;
 
 import com.dtf.bot.printerra.dto.ImageDraft;
 import com.dtf.bot.printerra.dto.OrderDraft;
+import com.dtf.bot.printerra.dto.OrderFileDraft;
+import com.dtf.bot.printerra.enums.AttachmentMode;
 import com.dtf.bot.printerra.enums.ImageSize;
 import com.dtf.bot.printerra.exception.InvalidOrderException;
 import org.springframework.stereotype.Component;
@@ -26,10 +28,31 @@ public class OrderValidator {
             );
         }
 
-        if (draft.getImages() == null || draft.getImages().isEmpty()) {
+        if (draft.getOtherFile() != null) {
+            validateOtherFile(draft.getOtherFile());
+            if (!draft.getImages().isEmpty()
+                    || (draft.getAttachmentMode() != null
+                        && draft.getAttachmentMode() != AttachmentMode.OTHER)) {
+                throw new InvalidOrderException("Нельзя смешивать типы вложений");
+            }
+            return;
+        }
+
+        if (draft.getAttachmentMode() == AttachmentMode.OTHER
+                || draft.getImages() == null || draft.getImages().isEmpty()) {
             throw new InvalidOrderException(
                     "Заказ должен содержать минимум одно изображение"
             );
+        }
+
+        if (draft.getAttachmentMode() != null
+                && (draft.getExpectedFileCount() != draft.getImages().size()
+                    || (draft.getAttachmentMode() == AttachmentMode.SINGLE
+                        && draft.getExpectedFileCount() != 1)
+                    || (draft.getAttachmentMode() == AttachmentMode.MULTIPLE
+                        && draft.getExpectedFileCount() < 2)
+                    || draft.getExpectedFileCount() > AttachmentMode.MAX_FILES)) {
+            throw new InvalidOrderException("Загружено неверное количество файлов");
         }
 
         Set<UUID> imageIds = new HashSet<>();
@@ -123,6 +146,8 @@ public class OrderValidator {
             );
         }
 
+        validateFilename(image.getOriginalFilename());
+
         if (image.getSizeType() == null) {
             throw new InvalidOrderException(
                     "Не указан формат изображения"
@@ -149,6 +174,23 @@ public class OrderValidator {
                         "Размер изображения не соответствует формату"
                 );
             }
+        }
+    }
+
+    public void validateOtherFile(OrderFileDraft file) {
+        if (file == null || file.fileUuid() == null
+                || file.filePath() == null || file.filePath().isBlank()
+                || file.filePath().length() > 512) {
+            throw new InvalidOrderException("Некорректный файл заказа");
+        }
+        validateFilename(file.originalFilename());
+    }
+
+    private void validateFilename(String filename) {
+        if (filename == null || filename.isBlank() || filename.length() > 255
+                || filename.indexOf('/') >= 0 || filename.indexOf('\\') >= 0
+                || filename.chars().anyMatch(Character::isISOControl)) {
+            throw new InvalidOrderException("Некорректное имя файла");
         }
     }
 

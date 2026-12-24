@@ -1,6 +1,9 @@
 package com.dtf.bot.printerra.service;
 import com.dtf.bot.printerra.dto.ImageDraft;
 import com.dtf.bot.printerra.dto.OrderDraft;
+import com.dtf.bot.printerra.dto.OrderFileDraft;
+import com.dtf.bot.printerra.enums.AttachmentMode;
+import java.util.UUID;
 import com.dtf.bot.printerra.entity.Order;
 import com.dtf.bot.printerra.enums.BotState;
 import com.dtf.bot.printerra.enums.ImageSize;
@@ -58,11 +61,44 @@ public class OrderFormService {
 
         session.getOrderDraft().setOrderId(orderId);
 
+        session.setState(BotState.WAITING_ATTACHMENT_MODE);
+    }
+
+    public void setAttachmentMode(Long userId, AttachmentMode mode) {
+        UserSession session = expectState(userId, BotState.WAITING_ATTACHMENT_MODE);
+        if (mode == null) {
+            throw new InvalidOrderException("Выберите тип вложения");
+        }
+        OrderDraft draft = session.getOrderDraft();
+        draft.setAttachmentMode(mode);
+        draft.setExpectedFileCount(mode == AttachmentMode.MULTIPLE ? 0 : 1);
+        session.setState(switch (mode) {
+            case SINGLE -> BotState.WAITING_IMAGE;
+            case MULTIPLE -> BotState.WAITING_FILE_COUNT;
+            case OTHER -> BotState.WAITING_OTHER_FILE;
+        });
+    }
+
+    public void setFileCount(Long userId, int count) {
+        UserSession session = expectState(userId, BotState.WAITING_FILE_COUNT);
+        if (count < 2 || count > AttachmentMode.MAX_FILES) {
+            throw new InvalidOrderException("Введите число от 2 до " + AttachmentMode.MAX_FILES);
+        }
+        session.getOrderDraft().setExpectedFileCount(count);
         session.setState(BotState.WAITING_IMAGE);
     }
 
+    public void addOtherFile(Long userId, InputStream input, String filename) {
+        UserSession session = expectState(userId, BotState.WAITING_OTHER_FILE);
+        UUID id = UUID.randomUUID();
+        String name = FileStorageService.normalizeFilename(filename);
+        String path = fileStorageService.saveTempFile(input, id, name);
+        session.getOrderDraft().setOtherFile(new OrderFileDraft(id, path, name));
+        session.setState(BotState.WAITING_PHONE);
+    }
+
     // 3. Загрузка изображения
-    public void addImage(Long userId, InputStream inputStream) {
+    public void addImage(Long userId, InputStream inputStream, String filename) {
 
         UserSession session = expectState(
                 userId, BotState.WAITING_IMAGE
@@ -70,11 +106,16 @@ public class OrderFormService {
 
         OrderDraft draft = session.getOrderDraft();
 
+        if (draft.getImages().size() >= draft.getExpectedFileCount()
+                || draft.getCurrentImage() != null) {
+            throw new InvalidOrderException("Лишний файл или размер ещё не выбран");
+        }
         ImageDraft image = new ImageDraft();
+        image.setOriginalFilename(FileStorageService.normalizeFilename(filename));
 
         String filePath = fileStorageService.saveTempFile(
                 inputStream,
-                image.getImageUuid()
+                image.getImageUuid(), image.getOriginalFilename()
         );
 
         image.setFilePath(filePath);
@@ -139,23 +180,6 @@ public class OrderFormService {
         getCurrentImage(session).setHeightMm(height);
 
         completeImage(session);
-    }
-
-    // 7. Добавить ещё одно изображение?
-    public void addMoreImages(Long userId, boolean answer) {
-
-        UserSession session = expectState(
-                userId, BotState.WAITING_MORE_IMAGES
-        );
-
-        if (answer) {
-
-            session.setState(BotState.WAITING_IMAGE);
-
-        } else {
-
-            session.setState(BotState.WAITING_PHONE);
-        }
     }
 
     // 8. Ввод номера телефона
@@ -335,7 +359,8 @@ public class OrderFormService {
 
         draft.completeCurrentImage();
 
-        session.setState(BotState.WAITING_MORE_IMAGES);
+        session.setState(draft.getImages().size() < draft.getExpectedFileCount()
+                ? BotState.WAITING_IMAGE : BotState.WAITING_PHONE);
     }
 
     // Подготовка копии заказа к сохранению
@@ -350,6 +375,15 @@ public class OrderFormService {
         target.setPickupPoint(source.getPickupPoint());
         target.setDescription(source.getDescription());
         target.setStatus(source.getStatus());
+        target.setAttachmentMode(source.getAttachmentMode());
+        target.setExpectedFileCount(source.getExpectedFileCount());
+
+        if (source.getOtherFile() != null) {
+            OrderFileDraft file = source.getOtherFile();
+            String path = fileStorageService.copyToOrder(source.getOrderId(), file.filePath());
+            copiedPaths.add(path);
+            target.setOtherFile(new OrderFileDraft(file.fileUuid(), path, file.originalFilename()));
+        }
 
         for (ImageDraft sourceImage : source.getImages()) {
 
@@ -365,6 +399,7 @@ public class OrderFormService {
 
             targetImage.setImageUuid(sourceImage.getImageUuid());
             targetImage.setFilePath(permanentPath);
+            targetImage.setOriginalFilename(sourceImage.getOriginalFilename());
             targetImage.setSizeType(sourceImage.getSizeType());
             targetImage.setWidthMm(sourceImage.getWidthMm());
             targetImage.setHeightMm(sourceImage.getHeightMm());
@@ -390,6 +425,9 @@ public class OrderFormService {
         }
 
         deleteTemporaryImage(draft.getCurrentImage());
+        if (draft.getOtherFile() != null && draft.getOtherFile().filePath().startsWith("temp/")) {
+            deleteQuietly(draft.getOtherFile().filePath());
+        }
     }
 
     private void deleteTemporaryImage(ImageDraft image) {

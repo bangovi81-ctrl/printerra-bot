@@ -2,6 +2,7 @@ package com.dtf.bot.printerra.bot.message;
 
 import com.dtf.bot.printerra.entity.Order;
 import com.dtf.bot.printerra.entity.OrderImage;
+import com.dtf.bot.printerra.entity.OrderFile;
 import com.dtf.bot.printerra.exception.FileStorageException;
 import com.dtf.bot.printerra.service.FileStorageService;
 import org.springframework.stereotype.Component;
@@ -30,37 +31,30 @@ public class OrderImageSender {
 
     public void sendOrderImages(Long chatId, Order order) {
 
+        OrderFile other = order.getOtherFile();
+        if (other != null) {
+            sendFile(chatId, other.getFilePath(), other.getOriginalFilename(),
+                    "Файл заказа — размер печати не требуется");
+            return;
+        }
         int index = 1;
-
         for (OrderImage image : order.getImages()) {
+            sendFile(chatId, image.getFilePath(), image.getOriginalFilename(),
+                    "Файл №" + index++ + " — " + image.getSizeType().getDisplayName());
+        }
+    }
 
-            try {
-
-                java.io.File file = fileStorageService
-                        .getFile(image.getFilePath())
-                        .toFile();
-
-                SendDocument document = SendDocument.builder()
-                        .chatId(chatId.toString())
-                        .document(new InputFile(file))
-                        .caption(
-                                "Изображение №" + index
-                                        + " — "
-                                        + image.getSizeType().getDisplayName()
-                        )
-                        .build();
-
-                telegramClient.execute(document);
-
-            } catch (TelegramApiException
-                     | FileStorageException e) {
-
-                sender.send(chatId,
-                        "Не удалось отправить изображение №" + index,
-                        null);
-            }
-
-            index++;
+    private void sendFile(Long chatId, String path, String filename, String caption) {
+        try {
+            java.io.File file = fileStorageService.getFile(path).toFile();
+            SendDocument document = SendDocument.builder()
+                    .chatId(chatId.toString())
+                    .document(new InputFile(file, filename))
+                    .caption(caption)
+                    .build();
+            telegramClient.execute(document);
+        } catch (TelegramApiException | FileStorageException e) {
+            sender.send(chatId, "Не удалось отправить файл: " + filename, null);
         }
     }
 }

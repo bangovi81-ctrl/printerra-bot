@@ -31,6 +31,9 @@ public class OrderImageService {
         orderValidator.validateImage(draft);
 
         Order order = getOrderForUpdate(orderId);
+        if (order.getOtherFile() != null) {
+            throw new InvalidOrderException("У заказа уже есть другой файл");
+        }
 
         if (orderImageRepository.existsById(draft.getImageUuid())) {
             throw new InvalidOrderException(
@@ -87,6 +90,7 @@ public class OrderImageService {
         }
 
         image.setFilePath(draft.getFilePath());
+        image.setOriginalFilename(draft.getOriginalFilename());
         image.setSizeType(draft.getSizeType());
         image.setWidthMm(draft.getWidthMm());
         image.setHeightMm(draft.getHeightMm());

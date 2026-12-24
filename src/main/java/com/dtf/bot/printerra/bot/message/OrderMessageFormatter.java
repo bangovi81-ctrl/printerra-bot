@@ -40,7 +40,13 @@ public class OrderMessageFormatter {
                 .append(draft.getDescription())
                 .append("\n\n");
 
-        text.append("Изображения: ")
+        if (draft.getOtherFile() != null) {
+            text.append("Файл: ").append(draft.getOtherFile().originalFilename())
+                    .append("\nРазмер печати: не требуется\n");
+            return text.toString();
+        }
+
+        text.append("Файлы с размером: ")
                 .append(draft.getImages().size())
                 .append("\n");
 
@@ -50,6 +56,7 @@ public class OrderMessageFormatter {
 
             text.append(index++)
                     .append(". ")
+                    .append(image.getOriginalFilename()).append(" — ")
                     .append(image.getSizeType().getDisplayName())
                     .append(" — ")
                     .append(image.getWidthMm().toPlainString())

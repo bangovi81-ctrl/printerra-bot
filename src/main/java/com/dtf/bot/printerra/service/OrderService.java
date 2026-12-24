@@ -53,10 +53,12 @@ public class OrderService {
     @Transactional(readOnly = true)
     public Order getOrder(Integer orderId) {
 
-        return orderRepository.findById(orderId)
+        Order order = orderRepository.findById(orderId)
                 .orElseThrow(() -> new OrderNotFoundException(
                         "Заказ не найден: " + orderId
                 ));
+        Hibernate.initialize(order.getOtherFile());
+        return order;
     }
 
     @Transactional(readOnly = true)
@@ -81,15 +83,16 @@ public class OrderService {
             );
         }
 
-        orders.forEach(order ->
-                Hibernate.initialize(order.getImages())
-        );
+        orders.forEach(order -> {
+            Hibernate.initialize(order.getImages());
+            Hibernate.initialize(order.getOtherFile());
+        });
 
         return orders;
     }
 
     // UPDATE
-    public Order updateOrder(Integer orderId, OrderDraft draft) {
+    public void updateOrder(Integer orderId, OrderDraft draft) {
 
         Order order = getOrder(orderId);
 
@@ -100,7 +103,6 @@ public class OrderService {
         order.setDescription(draft.getDescription());
         order.setStatus(draft.getStatus());
 
-        return order;
     }
 
     // DELETE

@@ -31,6 +31,10 @@ public class OrderImage {
     @Column(name = "file_path", nullable = false, length = 512)
     private String filePath;
 
+    @NotBlank
+    @Column(name = "original_filename", nullable = false, length = 255)
+    private String originalFilename;
+
     @NotNull
     @Enumerated(EnumType.STRING)
     @Column(name = "size_type", nullable = false)

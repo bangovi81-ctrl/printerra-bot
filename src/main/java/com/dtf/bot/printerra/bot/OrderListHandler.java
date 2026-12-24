@@ -132,10 +132,12 @@ public class OrderListHandler {
             case CLOSED -> "Закрыто";
         };
 
-        String imageSizes = order.getImages()
+        String imageSizes = order.getOtherFile() != null
+                ? "• " + order.getOtherFile().getOriginalFilename() + " — размер не требуется"
+                : order.getImages()
                 .stream()
                 .map(image ->
-                        "• " + image.getSizeType()
+                        "• " + image.getOriginalFilename() + " — " + image.getSizeType()
                                 + " (" + image.getWidthMm()
                                 + " × " + image.getHeightMm()
                                 + " мм)"
@@ -148,7 +150,7 @@ public class OrderListHandler {
             Телефон: %s
             Описание: %s
 
-            Размеры изображений:
+            Вложения:
             %s
             """.formatted(
                 order.getOrderId(),

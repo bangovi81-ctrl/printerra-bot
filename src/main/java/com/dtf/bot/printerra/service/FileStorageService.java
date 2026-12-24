@@ -6,13 +6,9 @@ import java.io.IOException;
 import java.io.InputStream;
 import java.io.OutputStream;
 import java.nio.file.Files;
-import javax.imageio.ImageIO;
-import javax.imageio.ImageReader;
-import javax.imageio.stream.ImageInputStream;
 import java.nio.file.Path;
 import java.nio.file.LinkOption;
 import java.nio.file.StandardCopyOption;
-import java.util.Iterator;
 import java.util.Locale;
 import java.util.UUID;
 
@@ -52,7 +48,7 @@ public class FileStorageService {
     // Сохранение временного изображения
     public String saveTempFile(
             InputStream input,
-            UUID imageUuid) {
+            UUID imageUuid, String originalFilename) {
 
         if (input == null || imageUuid == null) {
             throw new FileStorageException(
@@ -72,7 +68,7 @@ public class FileStorageService {
 
             writeWithLimit(input, staging);
 
-            String extension = detectExtension(staging);
+            String extension = safeExtension(originalFilename);
 
             String relativePath =
                     "temp/" + imageUuid + "." + extension;
@@ -85,7 +81,7 @@ public class FileStorageService {
 
         } catch (IOException e) {
             throw new FileStorageException(
-                    "Не удалось сохранить изображение", e
+                    "Не удалось сохранить файл", e
             );
         } finally {
             cleanup(staging);
@@ -231,54 +227,32 @@ public class FileStorageService {
         }
     }
 
-    // Определение формата по содержимому
-    private String detectExtension(Path path)
-            throws IOException {
-
-        try (ImageInputStream stream =
-                     ImageIO.createImageInputStream(path.toFile())) {
-
-            if (stream == null) {
-                throw new FileStorageException(
-                        "Не удалось прочитать изображение"
-                );
-            }
-
-            Iterator<ImageReader> readers =
-                    ImageIO.getImageReaders(stream);
-
-            if (!readers.hasNext()) {
-                throw new FileStorageException(
-                        "Файл не является поддерживаемым изображением"
-                );
-            }
-
-            ImageReader reader = readers.next();
-
-            try {
-
-                reader.setInput(stream);
-
-                reader.getWidth(0);
-                reader.getHeight(0);
-
-                String format = reader.getFormatName()
-                        .toLowerCase(Locale.ROOT);
-
-                return switch (format) {
-
-                    case "png" -> "png";
-                    case "jpeg", "jpg" -> "jpg";
-
-                    default -> throw new FileStorageException(
-                            "Разрешены только PNG и JPEG"
-                    );
-                };
-
-            } finally {
-                reader.dispose();
-            }
+    /** Имя документа сохраняется отдельно. Для пути используется только безопасное расширение. */
+    public static String normalizeFilename(String filename) {
+        if (filename == null || filename.isBlank()) {
+            return "file.bin";
         }
+        String safe = filename.replace('\\', '/');
+        safe = safe.substring(safe.lastIndexOf('/') + 1);
+        safe = safe.codePoints()
+                .filter(cp -> !Character.isISOControl(cp))
+                .collect(StringBuilder::new, StringBuilder::appendCodePoint, StringBuilder::append)
+                .toString().strip();
+        if (safe.isBlank() || safe.equals(".") || safe.equals("..")) {
+            return "file.bin";
+        }
+        if (safe.length() > 255) {
+            int end = Character.isHighSurrogate(safe.charAt(254)) ? 254 : 255;
+            safe = safe.substring(0, end);
+        }
+        return safe;
+    }
+
+    private String safeExtension(String originalFilename) {
+        String filename = normalizeFilename(originalFilename);
+        int dot = filename.lastIndexOf('.');
+        String ext = dot >= 0 ? filename.substring(dot + 1).toLowerCase(Locale.ROOT) : "";
+        return ext.matches("[a-z0-9]{1,16}") ? ext : "bin";
     }
 
     // Проверка и преобразование относительного пути
@@ -286,7 +260,7 @@ public class FileStorageService {
 
         if (filePath == null || !filePath.matches(
                 "(temp|orders/[1-9][0-9]{4})/"
-                        + "[0-9a-f-]{36}\\.(png|jpg)")) {
+                        + "[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}\\.[a-z0-9]{1,16}")) {
 
             throw new FileStorageException(
                     "Недопустимый путь к файлу"

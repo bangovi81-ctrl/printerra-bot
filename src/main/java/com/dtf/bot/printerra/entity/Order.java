@@ -41,7 +41,6 @@ public class Order {
     @Column(name = "status", nullable = false)
     private OrderStatus status = OrderStatus.OPEN;
 
-    @Size(min = 1)
     @OneToMany(
             mappedBy = "order",
             cascade = CascadeType.ALL,
@@ -50,7 +49,32 @@ public class Order {
     )
     private List<OrderImage> images = new ArrayList<>();
 
+    @OneToOne(mappedBy = "order", cascade = CascadeType.ALL,
+            orphanRemoval = true)
+    private OrderFile otherFile;
+
+    public void setOtherFile(OrderFile file) {
+        if (file != null && !images.isEmpty()) {
+            throw new IllegalStateException("Нельзя смешивать типы вложений");
+        }
+        if (otherFile != null) {
+            otherFile.setOrder(null);
+        }
+        otherFile = file;
+        if (file != null) {
+            file.setOrder(this);
+        }
+    }
+
+    @AssertTrue(message = "Заказ должен содержать изображения или один другой файл")
+    public boolean isAttachmentValid() {
+        return (otherFile == null) != images.isEmpty();
+    }
+
     public void addImage(OrderImage image) {
+        if (otherFile != null) {
+            throw new IllegalStateException("Нельзя смешивать типы вложений");
+        }
         images.add(image);
         image.setOrder(this);
     }

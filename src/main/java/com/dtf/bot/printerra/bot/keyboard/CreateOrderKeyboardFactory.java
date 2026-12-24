@@ -1,6 +1,7 @@
 package com.dtf.bot.printerra.bot.keyboard;
 
 import com.dtf.bot.printerra.enums.ImageSize;
+import java.util.UUID;
 import com.dtf.bot.printerra.enums.PickupPoint;
 
 import org.springframework.stereotype.Component;
@@ -12,37 +13,33 @@ import static com.dtf.bot.printerra.bot.keyboard.KeyboardSupport.*;
 @Component
 public class CreateOrderKeyboardFactory {
 
-    public InlineKeyboardMarkup imageSizes() {
+    public InlineKeyboardMarkup imageSizes(UUID imageUuid) {
 
         return keyboard(
 
                 row(
-                        sizeButton(ImageSize.A3),
-                        sizeButton(ImageSize.A4)
+                        sizeButton(ImageSize.A3, imageUuid),
+                        sizeButton(ImageSize.A4, imageUuid)
                 ),
 
                 row(
-                        sizeButton(ImageSize.A5),
-                        sizeButton(ImageSize.A6)
+                        sizeButton(ImageSize.A5, imageUuid),
+                        sizeButton(ImageSize.A6, imageUuid)
                 ),
 
                 row(
-                        sizeButton(ImageSize.CUSTOM)
+                        sizeButton(ImageSize.CUSTOM, imageUuid)
                 ),
 
                 cancelRow()
         );
     }
 
-    public InlineKeyboardMarkup moreImages() {
-
+    public InlineKeyboardMarkup attachmentModes() {
         return keyboard(
-
-                row(
-                        button("Да", "MORE:YES"),
-                        button("Нет", "MORE:NO")
-                ),
-
+                row(button("Одиночный файл с изображением", "ATTACHMENT:SINGLE")),
+                row(button("Множество файлов с изображениями", "ATTACHMENT:MULTIPLE")),
+                row(button("Другое", "ATTACHMENT:OTHER")),
                 cancelRow()
         );
     }
@@ -82,11 +79,11 @@ public class CreateOrderKeyboardFactory {
         );
     }
 
-    private InlineKeyboardButton sizeButton(ImageSize size) {
+    private InlineKeyboardButton sizeButton(ImageSize size, UUID imageUuid) {
 
         return button(
                 size.getDisplayName(),
-                "SIZE:" + size.name()
+                "SIZE:" + size.name() + ":" + imageUuid
         );
     }
 }
