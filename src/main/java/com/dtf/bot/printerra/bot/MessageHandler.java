@@ -64,7 +64,7 @@ public class MessageHandler {
         Long userId = message.getFrom().getId();
         Long chatId = message.getChatId();
 
-        if (userId == null || chatId == null) {
+        if (chatId == null) {
             return;
         }
 
