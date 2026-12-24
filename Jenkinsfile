@@ -39,13 +39,13 @@ pipeline {
 
         stage('Deploy Containers') {
             steps {
-                bat 'docker compose --env-file "%PRINTERRA_ENV%" -p printerra-test -f compose-prod.yml up -d --wait'
+                bat 'docker compose --env-file "%PRINTERRA_ENV%" -p printerra-test -f compose.prod.yml up -d --wait'
             }
         }
 
         stage('Verify Deployment') {
             steps {
-                bat 'docker compose --env-file "%PRINTERRA_ENV%" -p printerra-test -f compose-prod.yml ps'
+                bat 'docker compose --env-file "%PRINTERRA_ENV%" -p printerra-test -f compose.prod.yml ps'
             }
         }
     }
