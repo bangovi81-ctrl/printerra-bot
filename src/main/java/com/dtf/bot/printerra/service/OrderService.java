@@ -1,6 +1,12 @@
 package com.dtf.bot.printerra.service;
 
 import com.dtf.bot.printerra.dto.OrderDraft;
+import com.dtf.bot.printerra.config.TelegramBotConfig;
+import com.dtf.bot.printerra.event.OrderCreatedEvent;
+import com.dtf.bot.printerra.enums.PickupPoint;
+import com.dtf.bot.printerra.exception.InvalidOrderException;
+import org.springframework.context.ApplicationEventPublisher;
+import java.util.UUID;
 import com.dtf.bot.printerra.entity.Order;
 import com.dtf.bot.printerra.enums.OrderStatus;
 import com.dtf.bot.printerra.exception.OrderAlreadyExistsException;
@@ -27,12 +33,20 @@ public class OrderService {
     private final OrderMapper orderMapper;
     private final OrderValidator orderValidator;
     private final EntityManager entityManager;
+    private final TelegramBotConfig telegramBotConfig;
+    private final ApplicationEventPublisher eventPublisher;
     private static final int PAGE_SIZE = 10;
 
     // CREATE
-    public Order createOrder(OrderDraft draft) {
+    public Order createOrder(OrderDraft draft, Long creatorTelegramId) {
 
         orderValidator.validate(draft);
+        if (!telegramBotConfig.isAuthorized(creatorTelegramId)) {
+            throw new InvalidOrderException("Создатель заказа не авторизован");
+        }
+        if (!telegramBotConfig.isExecutorAllowed()) {
+            throw new InvalidOrderException("Исполнитель заказов не настроен");
+        }
 
         if (orderRepository.existsById(draft.getOrderId())) {
             throw new OrderAlreadyExistsException(
@@ -43,8 +57,18 @@ public class OrderService {
         Order order = orderMapper.toEntity(draft);
 
         order.setStatus(OrderStatus.OPEN);
+        order.setCreatorTelegramId(creatorTelegramId);
+        order.setExecutorTelegramId(telegramBotConfig.getExecutorUserId());
+        order.setNotificationKey(UUID.randomUUID());
 
         entityManager.persist(order);
+
+        eventPublisher.publishEvent(new OrderCreatedEvent(
+                order.getOrderId(), order.getNotificationKey(),
+                order.getExecutorTelegramId(),
+                order.getPickupPoint().getDisplayName(),
+                order.getDescription()
+        ));
 
         return order;
     }
@@ -91,24 +115,35 @@ public class OrderService {
         return orders;
     }
 
-    // UPDATE
-    public void updateOrder(Integer orderId, OrderDraft draft) {
+    // Редактирование обычных полей не должно перезаписывать статус заказа.
+    public void updatePhone(Integer orderId, String phoneNumber) {
+        orderValidator.validatePhoneNumber(phoneNumber);
+        getOrderForUpdate(orderId).setPhoneNumber(phoneNumber);
+    }
 
-        Order order = getOrder(orderId);
+    public void updatePickupPoint(Integer orderId, PickupPoint pickupPoint) {
+        if (pickupPoint == null) {
+            throw new InvalidOrderException("Пункт выдачи не указан");
+        }
+        getOrderForUpdate(orderId).setPickupPoint(pickupPoint);
+    }
 
-        orderValidator.validateOrderFields(draft);
+    public void updateDescription(Integer orderId, String description) {
+        if (description == null || description.isBlank()) {
+            throw new InvalidOrderException("Описание не может быть пустым");
+        }
+        getOrderForUpdate(orderId).setDescription(description.trim());
+    }
 
-        order.setPhoneNumber(draft.getPhoneNumber());
-        order.setPickupPoint(draft.getPickupPoint());
-        order.setDescription(draft.getDescription());
-        order.setStatus(draft.getStatus());
-
+    private Order getOrderForUpdate(Integer orderId) {
+        return orderRepository.findByOrderId(orderId)
+                .orElseThrow(() -> new OrderNotFoundException("Заказ не найден: " + orderId));
     }
 
     // DELETE
     public void deleteOrder(Integer orderId) {
 
-        Order order = getOrder(orderId);
+        Order order = getOrderForUpdate(orderId);
 
         orderRepository.delete(order);
     }

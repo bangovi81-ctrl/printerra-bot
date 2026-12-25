@@ -3,14 +3,12 @@ package com.dtf.bot.printerra.bot.callback;
 import com.dtf.bot.printerra.bot.keyboard.EditOrderKeyboardFactory;
 import com.dtf.bot.printerra.bot.keyboard.KeyboardSupport;
 import com.dtf.bot.printerra.bot.keyboard.MainMenuKeyboardFactory;
-import com.dtf.bot.printerra.dto.OrderDraft;
-import com.dtf.bot.printerra.entity.Order;
 import com.dtf.bot.printerra.enums.BotState;
 import com.dtf.bot.printerra.enums.OrderStatus;
 import com.dtf.bot.printerra.enums.PickupPoint;
 import com.dtf.bot.printerra.exception.InvalidOrderException;
-import com.dtf.bot.printerra.mapper.OrderMapper;
 import com.dtf.bot.printerra.service.OrderService;
+import com.dtf.bot.printerra.service.OrderStatusService;
 import com.dtf.bot.printerra.service.SessionService;
 import com.dtf.bot.printerra.session.UserSession;
 import org.springframework.stereotype.Component;
@@ -25,7 +23,7 @@ public class EditOrderCallbackHandler implements CallbackActionHandler {
 
     private final OrderService orderService;
     private final SessionService sessionService;
-    private final OrderMapper orderMapper;
+    private final OrderStatusService orderStatusService;
     private final EditOrderKeyboardFactory editOrderKeyboardFactory;
     private final MainMenuKeyboardFactory mainMenuKeyboardFactory;
     private final CallbackMessageSender sender;
@@ -33,14 +31,14 @@ public class EditOrderCallbackHandler implements CallbackActionHandler {
     public EditOrderCallbackHandler(
             OrderService orderService,
             SessionService sessionService,
-            OrderMapper orderMapper,
+            OrderStatusService orderStatusService,
             EditOrderKeyboardFactory editOrderKeyboardFactory,
             MainMenuKeyboardFactory mainMenuKeyboardFactory,
             CallbackMessageSender sender
     ) {
         this.orderService = orderService;
         this.sessionService = sessionService;
-        this.orderMapper = orderMapper;
+        this.orderStatusService = orderStatusService;
         this.editOrderKeyboardFactory = editOrderKeyboardFactory;
         this.mainMenuKeyboardFactory = mainMenuKeyboardFactory;
         this.sender = sender;
@@ -136,16 +134,12 @@ public class EditOrderCallbackHandler implements CallbackActionHandler {
             throw new InvalidOrderException("Недопустимое действие");
         }
 
-        Order order = orderService.getOrder(orderId);
-        OrderDraft draft = orderMapper.toDraft(order);
-
         if (context.action().equals("EDIT_PICKUP")) {
-            draft.setPickupPoint(PickupPoint.valueOf(value));
+            orderService.updatePickupPoint(orderId, PickupPoint.valueOf(value));
         } else {
-            draft.setStatus(OrderStatus.valueOf(value));
+            orderStatusService.changeStatus(orderId, OrderStatus.valueOf(value), context.userId());
         }
 
-        orderService.updateOrder(orderId, draft);
         sessionService.clearSession(context.userId());
 
         sender.send(context.chatId(),

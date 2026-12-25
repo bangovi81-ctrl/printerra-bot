@@ -278,7 +278,7 @@ public class OrderFormService {
                     draft, copiedPaths
             );
 
-            order = orderService.createOrder(savedDraft);
+            order = orderService.createOrder(savedDraft, userId);
 
         } catch (RuntimeException e) {
 

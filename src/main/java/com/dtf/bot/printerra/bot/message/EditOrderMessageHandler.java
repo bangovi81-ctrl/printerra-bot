@@ -2,11 +2,9 @@ package com.dtf.bot.printerra.bot.message;
 
 import com.dtf.bot.printerra.bot.keyboard.EditOrderKeyboardFactory;
 import com.dtf.bot.printerra.bot.keyboard.MainMenuKeyboardFactory;
-import com.dtf.bot.printerra.dto.OrderDraft;
 import com.dtf.bot.printerra.entity.Order;
 import com.dtf.bot.printerra.enums.BotState;
 import com.dtf.bot.printerra.exception.InvalidOrderException;
-import com.dtf.bot.printerra.mapper.OrderMapper;
 import com.dtf.bot.printerra.service.OrderService;
 import com.dtf.bot.printerra.service.SessionService;
 import com.dtf.bot.printerra.session.UserSession;
@@ -23,7 +21,6 @@ public class EditOrderMessageHandler implements MessageStateHandler {
 
     private final OrderService orderService;
     private final SessionService sessionService;
-    private final OrderMapper orderMapper;
     private final EditOrderKeyboardFactory editOrderKeyboardFactory;
     private final MainMenuKeyboardFactory mainMenuKeyboardFactory;
     private final OrderMessageFormatter formatter;
@@ -32,7 +29,6 @@ public class EditOrderMessageHandler implements MessageStateHandler {
     public EditOrderMessageHandler(
             OrderService orderService,
             SessionService sessionService,
-            OrderMapper orderMapper,
             EditOrderKeyboardFactory editOrderKeyboardFactory,
             MainMenuKeyboardFactory mainMenuKeyboardFactory,
             OrderMessageFormatter formatter,
@@ -40,7 +36,6 @@ public class EditOrderMessageHandler implements MessageStateHandler {
     ) {
         this.orderService = orderService;
         this.sessionService = sessionService;
-        this.orderMapper = orderMapper;
         this.editOrderKeyboardFactory = editOrderKeyboardFactory;
         this.mainMenuKeyboardFactory = mainMenuKeyboardFactory;
         this.formatter = formatter;
@@ -136,24 +131,18 @@ public class EditOrderMessageHandler implements MessageStateHandler {
 
         String value = requireText(message);
 
-        Order order = orderService.getOrder(orderId);
-
-        OrderDraft draft = orderMapper.toDraft(order);
-
         switch (field) {
 
-            case "PHONE" -> draft.setPhoneNumber(
+            case "PHONE" -> orderService.updatePhone(orderId,
                     value.replaceAll("[\\s()-]", "")
             );
 
-            case "DESCRIPTION" -> draft.setDescription(value);
+            case "DESCRIPTION" -> orderService.updateDescription(orderId, value);
 
             default -> throw new InvalidOrderException(
                     "Неизвестное поле редактирования"
             );
         }
-
-        orderService.updateOrder(orderId, draft);
 
         sessionService.clearSession(userId);
 

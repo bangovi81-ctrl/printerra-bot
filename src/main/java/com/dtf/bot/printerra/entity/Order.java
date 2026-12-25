@@ -9,6 +9,7 @@ import lombok.Setter;
 
 import java.util.ArrayList;
 import java.util.List;
+import java.util.UUID;
 
 @Entity
 @Table(name="orders")
@@ -40,6 +41,18 @@ public class Order {
     @Enumerated(EnumType.STRING)
     @Column(name = "status", nullable = false)
     private OrderStatus status = OrderStatus.OPEN;
+
+    // NULL допустим только у заказов, существовавших до V4.
+    @Positive
+    @Column(name = "creator_telegram_id", updatable = false)
+    private Long creatorTelegramId;
+
+    @Positive
+    @Column(name = "executor_telegram_id", updatable = false)
+    private Long executorTelegramId;
+
+    @Column(name = "notification_key", updatable = false, unique = true)
+    private UUID notificationKey;
 
     @OneToMany(
             mappedBy = "order",
