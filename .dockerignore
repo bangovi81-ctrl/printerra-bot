@@ -2,7 +2,7 @@ target/
 .git/
 .idea/
 storage/
-.env
+.env.example
 .env.*
 *.log
 *.pem
