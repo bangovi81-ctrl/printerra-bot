@@ -1,4 +1,9 @@
 package dto;
 
-public class RegistrationRequest {
+public record RegistrationRequest(
+        Long telegramId,
+        String firstName,
+        String lastName,
+        String username
+) {
 }
