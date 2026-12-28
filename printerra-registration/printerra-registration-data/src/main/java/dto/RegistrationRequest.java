@@ -5,5 +5,4 @@ public record RegistrationRequest(
         String firstName,
         String lastName,
         String username
-) {
-}
+) {}

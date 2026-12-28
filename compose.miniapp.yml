@@ -1,0 +1,20 @@
+services:
+  miniapp:
+    image: printerra/miniapp:local
+
+    build:
+      context: ./printerra-miniapp
+      dockerfile: Dockerfile
+      args:
+        VITE_ALLOW_TEST_LOGIN: ${MINIAPP_TEST_LOGIN:-false}
+
+    restart: unless-stopped
+
+    ports:
+      - "127.0.0.1:8085:80"
+
+    depends_on:
+      authorization:
+        condition: service_started
+      orders:
+        condition: service_started

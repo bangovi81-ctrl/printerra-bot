@@ -1,0 +1,141 @@
+package com.dtf.bot.printerra.orders.service;
+import com.dtf.bot.printerra.orders.dto.*;
+import com.dtf.bot.printerra.orders.enums.*;
+import com.dtf.bot.printerra.orders.exception.*;
+import com.dtf.bot.printerra.orders.mapper.*;
+import com.dtf.bot.printerra.orders.model.*;
+import com.dtf.bot.printerra.orders.security.*;
+import com.dtf.bot.printerra.orders.spi.*;
+import com.dtf.bot.printerra.orders.validation.OrderValidator;
+import java.io.ByteArrayInputStream;
+import java.io.InputStream;
+import java.time.*;
+import java.util.*;
+
+public final class OrdersSmokeChecks {
+    private static final Clock CLOCK=Clock.fixed(Instant.parse("2026-12-28T10:00:00Z"),ZoneOffset.UTC);
+    private static final Actor CREATOR=new Actor(UUID.randomUUID(),101L,UserRole.USER);
+    private static final Actor EXECUTOR=new Actor(UUID.randomUUID(),202L,UserRole.EXECUTOR);
+    private static final Actor OTHER=new Actor(UUID.randomUUID(),303L,UserRole.USER);
+    public static void main(String[] args){runAll();System.out.println("Orders core smoke checks passed");}
+    public static void runAll(){
+        var db=new FakeRepo();var storage=new FakeStorage();var sizes=new PrintSizeMapper();
+        var validator=new OrderValidator(sizes,50,20000000,200000000);
+        RegistrationPort registration=new RegistrationPort(){
+            public Long getDefaultExecutorId(){return 202L;}
+            public RegisteredUser getUserByTelegramId(long id){
+                Actor a=id==101?CREATOR:id==202?EXECUTOR:OTHER;
+                return new RegisteredUser(a.userId(),a.telegramId(),"Demo",null,null,a.role(),true);
+            }
+        };
+        var auth=new OrderAuthenticationService(token-> {
+            if(!"signed-test".equals(token))throw new InvalidTokenException("invalid");
+            return CREATOR;
+        },registration);
+        check(auth.authenticate("Bearer signed-test").equals(CREATOR),"JWT identity, current registration");
+        expect(InvalidTokenException.class,()->auth.authenticate("Bearer forged"));
+        var policy=new OrderAccessPolicy();var mapper=new OrderMapper(sizes);
+        var service=new OrderService(db,storage,registration,auth,policy,validator,mapper,CLOCK);
+        var internal=new InternalOrderService(db,auth,policy,validator,CLOCK);
+        var upload=new UploadPart("../design.cdr",3,()->new ByteArrayInputStream(new byte[]{1,2,3}));
+        SizeRequest a3=new SizeRequest(ImageSize.A3,null,null);
+        var request=new CreateOrderRequest(12345,"+373 69123456",PickupPoint.IZMAIL,"DTF",UploadMode.SINGLE_IMAGE,1,List.of(a3));
+        var created=service.create(CREATOR,request,List.of(upload));
+        check(created.status()==OrderStatus.OPEN&&created.files().size()==1&&created.executorTelegramId()==202,"Created OPEN assigned");
+        check(created.files().getFirst().originalName().equals("design.cdr"),"Safe filename");
+        check(created.files().getFirst().size().widthMm()==297,"A3 dimensions");
+        check(db.events.size()==1&&db.events.getFirst().recipientTelegramId()==202,"Transactional event contract");
+        UUID creationId=db.events.getFirst().eventId();
+        expect(OrderAlreadyExistsException.class,()->service.create(CREATOR,request,List.of(upload)));
+        expect(InvalidOrderException.class,()->service.create(CREATOR,
+                new CreateOrderRequest(12346,"123",PickupPoint.IZMAIL,"DTF",UploadMode.SINGLE_IMAGE,1,List.of(a3)),List.of(upload)));
+        expect(InvalidOrderException.class,()->service.create(CREATOR,
+                new CreateOrderRequest(12346,"12345678",PickupPoint.IZMAIL,"DTF",UploadMode.MULTIPLE_IMAGES,2,List.of(a3)),List.of(upload,upload)));
+        expect(InvalidOrderException.class,()->service.create(CREATOR,
+                new CreateOrderRequest(12346,"12345678",PickupPoint.IZMAIL,"DTF",UploadMode.SINGLE_IMAGE,1,List.of(new SizeRequest(ImageSize.CUSTOM,0,20))),List.of(upload)));
+        var multi=service.create(CREATOR,new CreateOrderRequest(12346,"12345678",PickupPoint.MUNCESTI,
+                "Multi",UploadMode.MULTIPLE_IMAGES,2,List.of(a3,new SizeRequest(ImageSize.CUSTOM,120,300))),List.of(upload,upload));
+        check(multi.files().size()==2&&multi.files().get(1).size().heightMm()==300,"Multi/custom");
+        var other=service.create(CREATOR,new CreateOrderRequest(12347,"12345678",PickupPoint.MUNCESTI,
+                "Other",UploadMode.OTHER,1,null),List.of(upload));
+        check(other.files().getFirst().size().format()==ImageSize.NOT_APPLICABLE,"Other uses explicit size");
+        check(service.get(OTHER,12345).orderId()==12345,"Staff can read shared queue");
+        expect(AccessDeniedException.class,()->service.edit(OTHER,12345,new EditOrderRequest(null,null,"Forbidden")));
+        check(service.edit(CREATOR,12345,new EditOrderRequest(null,PickupPoint.MUNCESTI,"New details")).pickupPoint()==PickupPoint.MUNCESTI,"Creator can edit");
+        expect(AccessDeniedException.class,()->service.changeStatus(CREATOR,12345,new StatusRequest(OrderStatus.CLOSED)));
+        expect(AccessDeniedException.class,()->internal.start(12345,new StartOrderRequest(creationId,303L)));
+        expect(OrderConflictException.class,()->internal.start(12345,new StartOrderRequest(UUID.randomUUID(),202L)));
+        check(internal.start(12345,new StartOrderRequest(creationId,202L)).status()==OrderStatus.IN_PROGRESS,"Executor button");
+        check(internal.start(12345,new StartOrderRequest(creationId,202L)).status()==OrderStatus.IN_PROGRESS,"Idempotent button");
+        int eventCount=db.events.size();
+        service.changeStatus(EXECUTOR,12345,new StatusRequest(OrderStatus.CLOSED));
+        check(db.events.size()==eventCount+1&&db.events.getLast().recipientTelegramId()==101
+                &&db.events.getLast().type()==EventType.ORDER_CLOSED,"Close notifies creator");
+        service.changeStatus(EXECUTOR,12345,new StatusRequest(OrderStatus.CLOSED));
+        check(db.events.size()==eventCount+1,"No duplicate close event");
+        expect(OrderConflictException.class,()->internal.start(12345,new StartOrderRequest(creationId,202L)));
+        service.changeStatus(EXECUTOR,12345,new StatusRequest(OrderStatus.OPEN));
+        expect(OrderConflictException.class,()->internal.start(12345,new StartOrderRequest(creationId,202L)));
+        for(int i=12348;i<=12358;i++)service.create(CREATOR,
+                new CreateOrderRequest(i,"12345678",PickupPoint.IZMAIL,"Other",UploadMode.OTHER,1,null),List.of(upload));
+        var page=service.list(CREATOR,OrderStatus.OPEN,0);
+        check(page.orders().size()==10&&page.hasNext()&&page.totalElements()==14,"10 per page");
+        check(service.list(CREATOR,OrderStatus.OPEN,1).orders().size()==4,"Next page");
+        expect(AccessDeniedException.class,()->service.delete(OTHER,12345));
+        service.delete(CREATOR,12345);
+        expect(OrderNotFoundException.class,()->service.get(CREATOR,12345));
+        service.create(CREATOR,request,List.of(upload));
+        expect(OrderConflictException.class,()->internal.start(12345,new StartOrderRequest(creationId,202L)));
+        check(storage.blobs.size()==db.rows.values().stream().mapToInt(x->x.files().size()).sum(),"Deletion removed owned file");
+        // Outbox call retries the same event UUID, not a fresh one.
+        var outbox=new FakeOutbox(db.events.getFirst());
+        var delivery=new OutboxDeliveryService(outbox,event-> {
+            check(event.eventId().equals(creationId),"Stable event ID");
+            if(outbox.retry==0)throw new NotificationPublishException("TRANSPORT",false);
+        },CLOCK);
+        check(delivery.deliverNext()&&outbox.retry==1,"Retry after notification network error");
+        check(delivery.deliverNext()&&outbox.delivered,"Notification accepted");
+    }
+    static class FakeRepo implements OrderRepositoryPort {
+        final Map<Integer,OrderAggregate> rows=new LinkedHashMap<>();
+        final List<OrderEvent> events=new ArrayList<>();
+        public OrderAggregate create(OrderAggregate o,OrderEvent event){
+            if(rows.putIfAbsent(o.order().orderId(),o)!=null)throw new OrderAlreadyExistsException("duplicate");
+            events.add(event);return o;
+        }
+        public Optional<OrderAggregate> findById(int id){return Optional.ofNullable(rows.get(id));}
+        public OrderPage list(OrderStatus status,int offset,int limit){
+            var found=rows.values().stream().filter(x->status==null||status==x.order().status()).toList();
+            return new OrderPage(found.stream().skip(offset).limit(limit).toList(),found.size());
+        }
+        public OrderAggregate update(OrderAggregate expected,Order replacement,OrderEvent event){
+            if(!expected.equals(rows.get(replacement.orderId())))throw new OrderConflictException("conflict");
+            var updated=new OrderAggregate(replacement,expected.files());rows.put(replacement.orderId(),updated);
+            if(event!=null)events.add(event);return updated;
+        }
+        public void delete(OrderAggregate expected){
+            if(!rows.remove(expected.order().orderId(),expected))throw new OrderConflictException("conflict");
+        }
+    }
+    static class FakeStorage implements FileStoragePort {
+        final Set<String> blobs=new HashSet<>();
+        public StoredFile store(UUID id,UploadPart upload,long limit){
+            check(upload.declaredBytes()<=limit,"limit");String path=id+".blob";blobs.add(path);return new StoredFile(path,upload.declaredBytes());
+        }
+        public InputStream open(String path,long expected){return new ByteArrayInputStream(new byte[(int)expected]);}
+        public void delete(String path){blobs.remove(path);}
+    }
+    static class FakeOutbox implements OutboxRepositoryPort {
+        final OrderEvent event;int retry;boolean delivered;
+        FakeOutbox(OrderEvent event){this.event=event;}
+        public Optional<OutboxClaim> claimNext(Instant now,Instant until){return delivered?Optional.empty():Optional.of(new OutboxClaim(event,UUID.randomUUID(),retry+1));}
+        public void markDelivered(OutboxClaim claim,Instant now){delivered=true;}
+        public void markFailed(OutboxClaim claim,String code,Instant now){throw new AssertionError("Unexpected permanent failure");}
+        public void reschedule(OutboxClaim claim,String code,Instant next){retry++;}
+    }
+    private static void check(boolean ok,String description){if(!ok)throw new AssertionError(description);}
+    private static void expect(Class<? extends RuntimeException> type,Runnable action){
+        try{action.run();}catch(RuntimeException ex){if(type.isInstance(ex))return;throw new AssertionError("Unexpected exception",ex);}
+        throw new AssertionError("Expected "+type.getName());
+    }
+}

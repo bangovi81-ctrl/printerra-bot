@@ -1,4 +1,10 @@
 package config;
 
-public class RegistrationProperties {
-}
+import org.springframework.boot.context.properties.ConfigurationProperties;
+import java.util.Set;
+
+@ConfigurationProperties(prefix = "app.registration")
+public record RegistrationProperties(
+        Set<Long> allowedUserIds,
+        Long executorUserId
+) {}

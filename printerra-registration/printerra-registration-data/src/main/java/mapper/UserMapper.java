@@ -2,17 +2,12 @@ package mapper;
 
 import entity.UserEntity;
 import model.User;
-
 import java.util.Objects;
 
 public class UserMapper {
-
     public UserEntity toEntity(User user) {
-
-        Objects.requireNonNull(user, "User cannot be null");
-
+        Objects.requireNonNull(user, "user");
         UserEntity entity = new UserEntity();
-
         entity.setUserId(user.userId());
         entity.setTelegramId(user.telegramId());
         entity.setFirstName(user.firstName());
@@ -21,14 +16,11 @@ public class UserMapper {
         entity.setActive(user.active());
         entity.setCreatedAt(user.createdAt());
         entity.setUpdatedAt(user.updatedAt());
-
         return entity;
     }
 
     public User toDomain(UserEntity entity) {
-
-        Objects.requireNonNull(entity, "UserEntity cannot be null");
-
+        Objects.requireNonNull(entity, "entity");
         return new User(
                 entity.getUserId(),
                 entity.getTelegramId(),

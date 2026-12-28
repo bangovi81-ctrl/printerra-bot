@@ -1,0 +1,6 @@
+# Append to existing root .gitignore; do not replace it.
+.env.microservices
+**/secrets/
+**/storage/
+*.pem
+*.key

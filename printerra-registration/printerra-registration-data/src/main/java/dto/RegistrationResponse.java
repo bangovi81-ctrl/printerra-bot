@@ -1,7 +1,6 @@
 package dto;
 
 import enums.UserRole;
-
 import java.util.UUID;
 
 public record RegistrationResponse(
@@ -12,5 +11,4 @@ public record RegistrationResponse(
         String username,
         UserRole role,
         boolean active
-) {
-}
+) {}
