@@ -1,0 +1,42 @@
+# Layer after compose.microservices.yml and compose.miniapp.yml.
+# Requires Docker Compose >= 2.24.4. The project name remains printerra-platform.
+services:
+  authorization:
+    volumes:
+      - type: bind
+        source: ${PRINTERRA_KEYS_DIR:?Set PRINTERRA_KEYS_DIR}/authorization-private.pem
+        target: /run/printerra-keys/authorization-private.pem
+        read_only: true
+        bind:
+          create_host_path: false
+      - type: bind
+        source: ${PRINTERRA_KEYS_DIR:?Set PRINTERRA_KEYS_DIR}/authorization-public.pem
+        target: /run/printerra-keys/authorization-public.pem
+        read_only: true
+        bind:
+          create_host_path: false
+
+  orders:
+    volumes:
+      - type: bind
+        source: ${PRINTERRA_KEYS_DIR:?Set PRINTERRA_KEYS_DIR}/authorization-public.pem
+        target: /run/printerra-keys/authorization-public.pem
+        read_only: true
+        bind:
+          create_host_path: false
+
+  miniapp:
+    build:
+      args:
+        VITE_ALLOW_TEST_LOGIN: "false"
+    ports: !override
+      - "127.0.0.1:8085:80"
+
+  tunnel:
+    # Temporary testing only. Use a named tunnel with a fixed domain for production.
+    image: cloudflare/cloudflared:latest
+    command: ["tunnel", "--no-autoupdate", "--url", "http://miniapp:80"]
+    depends_on:
+      miniapp:
+        condition: service_started
+    restart: unless-stopped
