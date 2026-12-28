@@ -1,63 +1,104 @@
 pipeline {
-
     agent any
 
     options {
-        disableConcurrentBuilds()
         skipDefaultCheckout(true)
+        disableConcurrentBuilds()
+        timeout(time: 45, unit: 'MINUTES')
     }
 
-    environment {
-        APP_IMAGE = 'printerra:local'
-        PRINTERRA_ENV = 'C:/Jenkins/printerra/.env'
-    }
-
-    triggers {
-        pollSCM('H/5 * * * *')
+    parameters {
+        string(
+            name: 'CONFIG_DIR',
+            defaultValue: 'C:/Users/Printerra-Textil/IdeaProjects/printerra',
+            description: 'Existing local folder containing .env.microservices and printerra-authorization/secrets'
+        )
+        booleanParam(
+            name: 'UPDATE_TELEGRAM_MENU',
+            defaultValue: true,
+            description: 'Update the default Telegram bot menu button to the live tunnel URL'
+        )
     }
 
     stages {
-
         stage('Checkout') {
             steps {
+                script {
+                    if (isUnix()) {
+                        error('This pipeline requires a Windows agent with Docker Desktop access.')
+                    }
+                }
                 checkout scm
             }
         }
 
-        stage('Check Docker') {
+        stage('Validate configuration') {
             steps {
-                bat 'docker version'
-                bat 'docker compose version'
+                powershell '''
+                    & .\\scripts\\jenkins-deploy.ps1 -Phase Validate -ConfigDir $env:CONFIG_DIR
+                '''
             }
         }
 
-        stage('Build Docker Image') {
+        stage('Build images') {
             steps {
-                bat 'docker build -t %APP_IMAGE% .'
+                powershell '''
+                    & .\\scripts\\jenkins-deploy.ps1 -Phase Build -ConfigDir $env:CONFIG_DIR
+                '''
             }
         }
 
-        stage('Deploy Containers') {
+        stage('Deploy containers') {
             steps {
-                bat 'docker compose --env-file "%PRINTERRA_ENV%" -p printerra-test -f compose.prod.yml up -d --wait'
+                powershell '''
+                    & .\\scripts\\jenkins-deploy.ps1 -Phase Deploy -ConfigDir $env:CONFIG_DIR
+                '''
             }
         }
 
-        stage('Verify Deployment') {
+        stage('Smoke check') {
             steps {
-                bat 'docker compose --env-file "%PRINTERRA_ENV%" -p printerra-test -f compose.prod.yml ps'
+                powershell '''
+                    & .\\scripts\\jenkins-deploy.ps1 -Phase Check -ConfigDir $env:CONFIG_DIR
+                '''
+            }
+        }
+
+        stage('Cloudflare Tunnel') {
+            steps {
+                script {
+                    powershell '''
+                        & .\\scripts\\jenkins-deploy.ps1 -Phase Tunnel -ConfigDir $env:CONFIG_DIR
+                    '''
+                    def url = readFile('miniapp-url.txt').trim()
+                    if (!(url ==~ /https:\/\/[a-z0-9-]+\.trycloudflare\.com/)) {
+                        error('Could not obtain the expected Quick Tunnel URL.')
+                    }
+                    env.MINIAPP_PUBLIC_URL = url
+                    echo "Mini App: ${url}"
+                    currentBuild.description = url
+                }
+            }
+        }
+
+        stage('Update Telegram menu') {
+            when {
+                expression { return params.UPDATE_TELEGRAM_MENU }
+            }
+            steps {
+                powershell '''
+                    & .\\scripts\\jenkins-deploy.ps1 -Phase Menu -ConfigDir $env:CONFIG_DIR -PublicUrl $env:MINIAPP_PUBLIC_URL
+                '''
             }
         }
     }
 
     post {
-
         success {
-            echo 'Printerra successfully deployed!'
+            echo 'Printerra deployment completed. Containers will continue running.'
         }
-
         failure {
-            echo 'Printerra deployment failed!'
+            echo 'Deployment failed. Existing volumes were not removed. Review the failed stage and container logs.'
         }
     }
 }
