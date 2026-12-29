@@ -68,31 +68,62 @@ function Get-TunnelLogs {
 
 function Get-HttpStatus {
     param([string]$Url)
-    try {
-        return [int](Invoke-WebRequest -Uri $Url -UseBasicParsing -TimeoutSec 8).StatusCode
-    } catch {
-        if ($null -ne $_.Exception.Response) {
-            return [int]$_.Exception.Response.StatusCode
-        }
+
+    $status = & curl.exe `
+        --silent `
+        --output NUL `
+        --write-out '%{http_code}' `
+        --max-time 15 `
+        $Url
+
+    if ($LASTEXITCODE -ne 0) {
+        Write-Host "Connection failed: $Url"
         return 0
     }
+
+    if ($status -notmatch '^\d{3}$') {
+        return 0
+    }
+
+    Write-Host "HTTP $status - $Url"
+
+    return [int]$status
 }
 
 function Test-Frontend {
     param([string]$BaseUrl)
-    try {
-        $response = Invoke-WebRequest -Uri ($BaseUrl + '/') -UseBasicParsing -TimeoutSec 10
-        return ($response.StatusCode -eq 200 -and $response.Content -match '<title>Printerra')
-    } catch {
+
+    $response = @(
+        & curl.exe `
+            --silent `
+            --max-time 15 `
+            --write-out '\n%{http_code}' `
+            "$BaseUrl/"
+    )
+
+    if ($LASTEXITCODE -ne 0 -or $response.Count -lt 2) {
+        Write-Host "Frontend connection failed: $BaseUrl"
         return $false
     }
+
+    $status = $response[-1]
+    $content = $response -join "`n"
+
+    $validTitle = $content -match '<title>\s*Printerra'
+
+    Write-Host "Frontend HTTP: $status"
+    Write-Host "Printerra title found: $validTitle"
+
+    return ($status -eq '200' -and $validTitle)
 }
 
 function Test-Api {
     param([string]$BaseUrl)
-    # The two public API routes exist and are intentionally protected.
-    return ((Get-HttpStatus ($BaseUrl+'/api/v1/auth/me')) -eq 401 -and
-            (Get-HttpStatus ($BaseUrl+'/api/v1/orders?status=ALL&page=0')) -eq 401)
+
+    return (
+        (Get-HttpStatus ($BaseUrl + '/api/v1/auth/me')) -eq 401 -and
+        (Get-HttpStatus ($BaseUrl + '/api/v1/orders?status=ALL&page=0')) -eq 401
+    )
 }
 
 switch ($Phase) {
