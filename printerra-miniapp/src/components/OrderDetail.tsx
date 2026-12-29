@@ -1,13 +1,15 @@
-import {useState} from "react";
+import {useEffect,useState} from "react";
 import type {Order, Pickup, Status, User} from "../api/types";
 import {modeNames,pickupNames,statusNames} from "../api/types";
 import {changeStatus,deleteOrder,editOrder,errorMessage} from "../api/client";
 import {Badge,dateText} from "./OrderCard";
 import Icon from "./Icon";
 import OrderAttachment from "./OrderAttachment";
-export default function OrderDetail({token,user,order,onBack,onUpdate,onDeleted,onFailure}:{token:string;user:User;order:Order;onBack:()=>void;onUpdate:(order:Order)=>void;onDeleted:()=>void;onFailure:(e:unknown)=>boolean}) {
+export default function OrderDetail({token,user,order,onBack,onUpdate,onDeleted,onFailure,onDirty,onBusy}:{token:string;user:User;order:Order;onBack:()=>void;onUpdate:(order:Order)=>void;onDeleted:()=>void;onFailure:(e:unknown)=>boolean;onDirty:(value:boolean)=>void;onBusy:(value:boolean)=>void}) {
   const [editing,setEditing]=useState(false),[phone,setPhone]=useState(order.phone),[pickup,setPickup]=useState(order.pickupPoint),[description,setDescription]=useState(order.description);
   const [busy,setBusy]=useState(false),[err,setErr]=useState(""),[confirmDelete,setConfirmDelete]=useState(false);
+  useEffect(()=>{onDirty(editing);return ()=>onDirty(false);},[editing,onDirty]);
+  useEffect(()=>{onBusy(busy);return ()=>onBusy(false);},[busy,onBusy]);
   const executor=user.role==="EXECUTOR"&&user.telegramId===order.executorTelegramId;
   const editor=executor||user.telegramId===order.creatorTelegramId;
   async function run(task:()=>Promise<void>) {

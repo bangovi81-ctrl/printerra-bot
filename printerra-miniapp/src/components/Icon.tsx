@@ -15,6 +15,8 @@ const paths = {
   phone: <path d="M7 3 4 6c0 7 7 14 14 14l3-3-5-4-3 3c-3-2-5-4-6-6l3-2z"/>,
   pin: <><path d="M19 10c0 5-7 11-7 11S5 15 5 10a7 7 0 0 1 14 0Z"/><circle cx="12" cy="10" r="2"/></>,
   close: <path d="m6 6 12 12M6 18 18 6"/>,
+  sun: <><circle cx="12" cy="12" r="4"/><path d="M12 2v2m0 16v2M2 12h2m16 0h2M5 5l1.5 1.5m11 11L19 19M5 19l1.5-1.5m11-11L19 5"/></>,
+  moon: <path d="M20.8 14.3A9 9 0 0 1 9.7 3.2 9 9 0 1 0 20.8 14.3Z"/>,
   lock: <><rect x="5" y="10" width="14" height="11" rx="3"/><path d="M8 10V7a4 4 0 0 1 8 0v3"/></>
 };
 export type IconName = keyof typeof paths;

@@ -16,20 +16,9 @@ type TelegramWebApp = {
 declare global { interface Window { Telegram?: { WebApp?: TelegramWebApp } } }
 export const telegram = window.Telegram?.WebApp;
 export function configureTelegram() {
-  if (telegram?.initData) {
+  if(telegram?.initData){
     telegram.ready();
     telegram.expand();
-    const sync = () => {
-      const dark = telegram.colorScheme === "dark";
-      document.documentElement.dataset.theme = dark ? "dark" : "light";
-      try {
-        telegram.setHeaderColor?.(dark ? "#171d29" : "#ffffff");
-        telegram.setBackgroundColor?.(dark ? "#101520" : "#f4f5f7");
-      } catch { /* older Telegram clients */ }
-    };
-    sync();
-    telegram.onEvent?.("themeChanged", sync);
-    return () => telegram.offEvent?.("themeChanged", sync);
   }
 }
 export const testLoginAllowed =
