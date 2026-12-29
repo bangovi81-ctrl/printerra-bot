@@ -15,13 +15,17 @@
 .order-attachment .icon-button{flex-shrink:0}
 .download-fallback{justify-self:start;min-height:40px;font-size:13px;padding:8px 12px}
 
-/* Printerra logo: the supplied transparent WebP remains unmodified. */
-.brand{display:flex;align-items:center;justify-content:center;flex-shrink:0;min-width:0;padding:0}
-.brand-image{display:block;width:100%;height:auto;object-fit:contain}
-.brand-home{width:clamp(122px,40vw,164px);min-height:44px;border-radius:10px;background:#fff;border:1px solid transparent;padding:2px}
-.brand-home:hover:not(:disabled){border-color:var(--line)}
-.brand-login{width:min(250px,100%);justify-self:center;background:#fff;padding:5px 9px;border-radius:15px}
-:root[data-theme=dark] .brand-home,:root[data-theme=dark] .brand-login{border-color:#dce5ef;background:#fff}
+/* Printerra logo: transparent in both themes, with a smooth hover. */
+.brand{display:flex;align-items:center;justify-content:center;flex-shrink:0;min-width:0;padding:0;background:transparent;border:0;box-shadow:none}
+.brand-image{display:block;width:100%;height:auto;object-fit:contain;background:transparent;border:0;box-shadow:none;transform:scale(1);transition:transform 200ms ease}
+.brand-home{width:clamp(122px,40vw,164px);min-height:44px;padding:2px;appearance:none;background:transparent;border:0;box-shadow:none}
+.brand-login{width:min(250px,100%);justify-self:center;padding:5px 9px;background:transparent;border:0;box-shadow:none}
+@media(any-hover:hover){
+  .brand-home:hover:not(:disabled) .brand-image{transform:scale(1.05)}
+}
+@media(prefers-reduced-motion:reduce){
+  .brand-image{transition:none}
+}
 .topbar{padding-block:calc(7px + env(safe-area-inset-top,0px)) 7px}
 .profile>div{min-width:0}
 .profile strong,.profile small{max-width:min(130px,30vw)}
