@@ -2,15 +2,23 @@ package com.dtf.bot.printerra.orders.service;
 
 import com.dtf.bot.printerra.orders.api.OrdersApi;
 import com.dtf.bot.printerra.orders.dto.*;
-import com.dtf.bot.printerra.orders.enums.*;
+import com.dtf.bot.printerra.orders.enums.EventType;
+import com.dtf.bot.printerra.orders.enums.OrderStatus;
+import com.dtf.bot.printerra.orders.enums.UserRole;
 import com.dtf.bot.printerra.orders.exception.*;
 import com.dtf.bot.printerra.orders.mapper.OrderMapper;
 import com.dtf.bot.printerra.orders.model.*;
-import com.dtf.bot.printerra.orders.security.*;
-import com.dtf.bot.printerra.orders.spi.*;
+import com.dtf.bot.printerra.orders.security.OrderAccessPolicy;
+import com.dtf.bot.printerra.orders.security.OrderAuthenticationService;
+import com.dtf.bot.printerra.orders.spi.FileStoragePort;
+import com.dtf.bot.printerra.orders.spi.OrderRepositoryPort;
+import com.dtf.bot.printerra.orders.spi.RegistrationPort;
 import com.dtf.bot.printerra.orders.validation.OrderValidator;
+
 import java.time.Clock;
-import java.util.*;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.UUID;
 
 public class OrderService implements OrdersApi {
     private static final int PAGE_SIZE = 10;
@@ -38,7 +46,7 @@ public class OrderService implements OrdersApi {
         Long executorId = registration.getDefaultExecutorId();
         if (executorId == null || executorId <= 0) throw new RegistrationUnavailableException("Исполнитель не настроен");
         Actor executor = authentication.activeActor(executorId);
-        if (executor.role() != UserRole.EXECUTOR) throw new RegistrationUnavailableException("Исполнитель неактивен или не настроен");
+        if (executor.role() != UserRole.EXECUTOR && executor.role() != UserRole.ADMIN) throw new RegistrationUnavailableException("Исполнитель неактивен или не настроен");
         List<OrderFile> files = new ArrayList<>();
         long total = 0;
         // Complete file writes before inserting DB records. Cleanup known failures only.

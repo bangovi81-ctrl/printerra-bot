@@ -57,7 +57,11 @@ public class InternalRequestFilter extends OncePerRequestFilter {
         boolean allowedRegistration = authorization
                 && "POST".equals(method) && REGISTER.equals(path);
 
-        if (!allowedRead && !allowedRegistration) {
+        boolean adminRoute = authorization && (
+                ("/internal/admin/users".equals(path) && ("GET".equals(method)||"POST".equals(method)))
+                || (path.matches("/internal/admin/users/[1-9][0-9]{0,15}") && ("PATCH".equals(method)||"DELETE".equals(method)))
+                || ("/internal/admin/default-executor".equals(path) && "PUT".equals(method)));
+        if (!allowedRead && !allowedRegistration && !adminRoute) {
             reject(response, 403, "FORBIDDEN");
             return;
         }

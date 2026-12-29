@@ -15,6 +15,8 @@ public interface JpaUserRepository extends JpaRepository<UserEntity, UUID> {
 
     boolean existsByTelegramId(Long telegramId);
 
+    java.util.List<UserEntity> findByTelegramIdIn(java.util.Collection<Long> ids);
+
     // PostgreSQL: атомарная регистрация по уникальному Telegram ID.
     // Повторный вход обновляет профиль, но не меняет userId или createdAt.
     // Заблокированного пользователя нельзя активировать повторной регистрацией.

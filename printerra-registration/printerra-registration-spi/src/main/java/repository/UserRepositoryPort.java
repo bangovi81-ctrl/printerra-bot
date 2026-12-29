@@ -14,4 +14,10 @@ public interface UserRepositoryPort {
     User upsertProfile(User user);
 
     boolean existsByTelegramId(Long telegramId);
+
+    default java.util.Map<Long,User> findProfiles(java.util.Set<Long> ids){
+        java.util.Map<Long,User> profiles=new java.util.HashMap<>();
+        ids.forEach(id->findByTelegramId(id).ifPresent(user->profiles.put(id,user)));
+        return profiles;
+    }
 }

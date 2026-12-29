@@ -1,11 +1,18 @@
 package com.dtf.bot.printerra.orders.service;
+
 import com.dtf.bot.printerra.orders.api.InternalOrdersApi;
-import com.dtf.bot.printerra.orders.dto.*;
+import com.dtf.bot.printerra.orders.dto.StartOrderRequest;
+import com.dtf.bot.printerra.orders.dto.StartOrderResponse;
 import com.dtf.bot.printerra.orders.enums.OrderStatus;
-import com.dtf.bot.printerra.orders.exception.*;
-import com.dtf.bot.printerra.orders.security.*;
+import com.dtf.bot.printerra.orders.exception.AccessDeniedException;
+import com.dtf.bot.printerra.orders.exception.InvalidOrderException;
+import com.dtf.bot.printerra.orders.exception.OrderConflictException;
+import com.dtf.bot.printerra.orders.exception.OrderNotFoundException;
+import com.dtf.bot.printerra.orders.security.OrderAccessPolicy;
+import com.dtf.bot.printerra.orders.security.OrderAuthenticationService;
 import com.dtf.bot.printerra.orders.spi.OrderRepositoryPort;
 import com.dtf.bot.printerra.orders.validation.OrderValidator;
+
 import java.time.Clock;
 
 public class InternalOrderService implements InternalOrdersApi {
@@ -24,7 +31,9 @@ public class InternalOrderService implements InternalOrdersApi {
                 || request.executorTelegramId() <= 0) throw new InvalidOrderException("Некорректная команда");
         var actor = authentication.activeActor(request.executorTelegramId());
         var original = repository.findById(id).orElseThrow(() -> new OrderNotFoundException("Заказ не найден"));
-        var o = original.order(); policy.requireExecutor(actor, o);
+        var o = original.order();
+        if (actor.telegramId() != o.executorTelegramId()) throw new AccessDeniedException("Команда предназначена назначенному исполнителю");
+        policy.requireExecutor(actor, o);
         if (!o.creationEventId().equals(request.creationEventId())) throw new OrderConflictException("Устаревшее событие");
         if (o.status() == OrderStatus.IN_PROGRESS && o.callbackStarted()) return new StartOrderResponse(id, OrderStatus.IN_PROGRESS);
         if (o.status() == OrderStatus.CLOSED || (o.status() == OrderStatus.OPEN && o.callbackStarted()))

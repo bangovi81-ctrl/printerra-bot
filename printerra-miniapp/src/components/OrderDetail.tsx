@@ -10,7 +10,7 @@ export default function OrderDetail({token,user,order,onBack,onUpdate,onDeleted,
   const [busy,setBusy]=useState(false),[err,setErr]=useState(""),[confirmDelete,setConfirmDelete]=useState(false);
   useEffect(()=>{onDirty(editing);return ()=>onDirty(false);},[editing,onDirty]);
   useEffect(()=>{onBusy(busy);return ()=>onBusy(false);},[busy,onBusy]);
-  const executor=user.role==="EXECUTOR"&&user.telegramId===order.executorTelegramId;
+  const executor=user.role==="ADMIN"||(user.role==="EXECUTOR"&&user.telegramId===order.executorTelegramId);
   const editor=executor||user.telegramId===order.creatorTelegramId;
   async function run(task:()=>Promise<void>) {
     if(busy)return;setBusy(true);setErr("");

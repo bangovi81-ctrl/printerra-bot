@@ -1,16 +1,18 @@
 package com.dtf.bot.printerra.authorization.config;
 
+import com.dtf.bot.printerra.authorization.api.AdminApi;
 import com.dtf.bot.printerra.authorization.api.AuthorizationApi;
 import com.dtf.bot.printerra.authorization.client.RegistrationClientAdapter;
 import com.dtf.bot.printerra.authorization.security.JwtTokenAdapter;
 import com.dtf.bot.printerra.authorization.security.RsaKeyLoader;
+import com.dtf.bot.printerra.authorization.service.AdminService;
 import com.dtf.bot.printerra.authorization.service.AuthorizationService;
 import com.dtf.bot.printerra.authorization.spi.AccessTokenPort;
+import com.dtf.bot.printerra.authorization.spi.AdminRegistrationPort;
 import com.dtf.bot.printerra.authorization.spi.RegistrationPort;
 import com.dtf.bot.printerra.authorization.spi.TelegramInitDataPort;
 import com.dtf.bot.printerra.authorization.telegram.TelegramInitDataAdapter;
 import com.dtf.bot.printerra.authorization.telegram.TelegramSignatureValidator;
-
 import org.springframework.boot.context.properties.EnableConfigurationProperties;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
@@ -40,7 +42,7 @@ public class AuthorizationConfig {
     }
 
     @Bean
-    RegistrationPort registrationPort(AuthorizationProperties properties) {
+    RegistrationClientAdapter registrationPort(AuthorizationProperties properties) {
         String secret = properties.registrationToken();
         if (secret == null || secret.length() < 32 || secret.startsWith("REPLACE_") || secret.codePoints().anyMatch(Character::isWhitespace)) {
             throw new IllegalArgumentException("REGISTRATION_AUTHORIZATION_TOKEN must contain at least 32 characters without whitespace");
@@ -75,6 +77,11 @@ public class AuthorizationConfig {
                 Path.of(properties.jwtPublicKeyPath()));
         return new JwtTokenAdapter(keys, properties.jwtIssuer(),
                 properties.jwtAudience(), properties.jwtTtl(), clock);
+    }
+
+    @Bean
+    AdminApi adminApi(AuthorizationApi auth,AdminRegistrationPort registration){
+        return new AdminService(auth,registration);
     }
 
     @Bean

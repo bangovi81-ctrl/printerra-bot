@@ -29,32 +29,38 @@ public class RegistrationService implements RegistrationApi {
 
     @Override
     public RegistrationResponse registerOrGet(RegistrationRequest request) {
-        userValidator.validate(request);
-        requireAllowed(request.telegramId());
+        synchronized (accessPolicy) {
+            userValidator.validate(request);
+            requireAllowed(request.telegramId());
 
-        Instant now = Instant.now();
-        User candidate = new User(UUID.randomUUID(), request.telegramId(),
-                request.firstName(), request.lastName(), request.username(),
-                true, now, now);
-        User savedUser = userRepository.upsertProfile(candidate);
-        requireActive(savedUser);
-        return toResponse(savedUser);
+            Instant now = Instant.now();
+            User candidate = new User(UUID.randomUUID(), request.telegramId(),
+                    request.firstName(), request.lastName(), request.username(),
+                    true, now, now);
+            User savedUser = userRepository.upsertProfile(candidate);
+            requireActive(savedUser);
+            return toResponse(savedUser);
+        }
     }
 
     @Override
     public RegistrationResponse getUserByTelegramId(Long telegramId) {
-        userValidator.validateTelegramId(telegramId);
-        requireAllowed(telegramId);
-        User user = userRepository.findByTelegramId(telegramId)
-                .orElseThrow(() -> new UserNotFoundException("Пользователь не найден: " + telegramId));
-        requireActive(user);
-        return toResponse(user);
+        synchronized (accessPolicy) {
+            userValidator.validateTelegramId(telegramId);
+            requireAllowed(telegramId);
+            User user = userRepository.findByTelegramId(telegramId)
+                    .orElseThrow(() -> new UserNotFoundException("Пользователь не найден: " + telegramId));
+            requireActive(user);
+            return toResponse(user);
+        }
     }
 
     @Override
     public boolean isUserAllowed(Long telegramId) {
-        return accessPolicy.isAllowed(telegramId)
-                && userRepository.findByTelegramId(telegramId).map(User::active).orElse(false);
+        synchronized (accessPolicy) {
+            return accessPolicy.isAllowed(telegramId)
+                    && userRepository.findByTelegramId(telegramId).map(User::active).orElse(false);
+        }
     }
 
     @Override

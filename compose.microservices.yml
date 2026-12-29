@@ -4,27 +4,30 @@ services:
   registration:
     image: printerra/registration:local
     build:
-      context: .
+      context: ../../AppData/Local/Temp
       dockerfile: printerra-registration/Dockerfile
     restart: unless-stopped
     depends_on:
       registration-db:
         condition: service_healthy
-    ports:
-      - "127.0.0.1:8081:8081"
     environment:
       REGISTRATION_DB_URL: jdbc:postgresql://registration-db:5432/registration
       REGISTRATION_DB_USER: registration
       REGISTRATION_DB_PASSWORD: ${REGISTRATION_DB_PASSWORD:?Set REGISTRATION_DB_PASSWORD}
-      TELEGRAM_ALLOWED_USER_IDS: ${TELEGRAM_ALLOWED_USER_IDS:?Set TELEGRAM_ALLOWED_USER_IDS}
-      TELEGRAM_EXECUTOR_ID: ${TELEGRAM_EXECUTOR_ID:?Set TELEGRAM_EXECUTOR_ID}
+      TELEGRAM_ALLOWED_USER_IDS: ${TELEGRAM_ALLOWED_USER_IDS:-}
+      TELEGRAM_EXECUTOR_ID: ${TELEGRAM_EXECUTOR_ID:-}
+      TELEGRAM_ADMIN_IDS: ${TELEGRAM_ADMIN_IDS:-}
+      TELEGRAM_EXECUTOR_IDS: ${TELEGRAM_EXECUTOR_IDS:-}
+      REGISTRATION_ACCESS_FILE: /app/access/.env.users
       REGISTRATION_AUTHORIZATION_TOKEN: ${REGISTRATION_AUTHORIZATION_TOKEN:?Set REGISTRATION_AUTHORIZATION_TOKEN}
       REGISTRATION_ORDERS_TOKEN: ${REGISTRATION_ORDERS_TOKEN:?Set REGISTRATION_ORDERS_TOKEN}
+    volumes:
+      - registration-access:/app/access
 
   authorization:
     image: printerra/authorization:local
     build:
-      context: .
+      context: ../../AppData/Local/Temp
       dockerfile: printerra-authorization/Dockerfile
     restart: unless-stopped
     depends_on:
@@ -58,7 +61,7 @@ services:
   orders:
     image: printerra/orders:local
     build:
-      context: .
+      context: ../../AppData/Local/Temp
       dockerfile: printerra-orders/Dockerfile
     restart: unless-stopped
     depends_on:
@@ -94,7 +97,7 @@ services:
   notifications:
     image: printerra/notifications:local
     build:
-      context: .
+      context: ../../AppData/Local/Temp
       dockerfile: printerra-notifications/Dockerfile
     restart: unless-stopped
     depends_on:
@@ -102,8 +105,6 @@ services:
         condition: service_healthy
       orders:
         condition: service_started
-    ports:
-      - "127.0.0.1:8084:8084"
     environment:
       NOTIFICATIONS_PORT: '8084'
       NOTIFICATIONS_DB_URL: jdbc:postgresql://notifications-db:5432/notifications
@@ -163,6 +164,7 @@ services:
       start_period: 10s
 
 volumes:
+  registration-access:
   registration-db-data:
   orders-db-data:
   notifications-db-data:

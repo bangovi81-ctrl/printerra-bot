@@ -41,6 +41,13 @@ public class UserRepositoryAdapter implements UserRepositoryPort {
     }
 
     @Override
+    public java.util.Map<Long,User> findProfiles(java.util.Set<Long> ids){
+        if(ids.isEmpty())return java.util.Map.of();
+        return jpaRepository.findByTelegramIdIn(ids).stream().map(userMapper::toDomain)
+                .collect(java.util.stream.Collectors.toMap(User::telegramId,user->user));
+    }
+
+    @Override
     public boolean existsByTelegramId(Long telegramId) {
         return jpaRepository.existsByTelegramId(telegramId);
     }

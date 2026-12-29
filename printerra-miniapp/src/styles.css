@@ -39,3 +39,28 @@
 .theme-switch[aria-checked=false] .theme-switch-sun,.theme-switch[aria-checked=true] .theme-switch-moon{color:var(--accent)}
 @media(max-width:350px){.topbar{padding-inline:12px;gap:8px}.profile{gap:6px}.avatar{width:32px;height:32px;flex-basis:32px}.list-title-actions{gap:5px}}
 @media(prefers-reduced-motion:reduce){.theme-switch-thumb{transition:none}}
+
+/* Admin panel: use existing light/dark tokens and responsive card layout. */
+.admin-entry{display:flex;align-items:center;width:100%;gap:12px;text-align:left;padding:14px 17px;min-width:0;color:var(--ink);background:var(--surface)}
+.admin-entry-icon{display:grid;place-items:center;background:var(--accent-soft);color:var(--accent);width:44px;height:44px;border-radius:12px;flex-shrink:0}
+.admin-entry>span:nth-child(2){flex:1;min-width:0;display:grid;gap:3px}
+.admin-entry>svg{color:var(--accent)}
+.admin-screen{gap:16px}
+.admin-directory-summary{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:16px}
+.admin-directory-summary div{min-width:0;display:grid;gap:4px}
+.admin-directory-summary div:last-child{grid-column:1/-1;padding-top:12px;border-top:1px solid var(--line)}
+.admin-directory-summary strong{font-size:18px;overflow-wrap:anywhere}
+.admin-user-list{display:grid;gap:12px}
+.admin-user{display:grid;gap:12px;min-width:0}
+.admin-user-heading{display:flex;align-items:center;gap:10px;min-width:0}
+.admin-user-info{flex:1;min-width:0;display:grid;gap:3px;overflow-wrap:anywhere}
+.admin-self{color:var(--muted);font-size:12px}
+.admin-role{font-size:12px;font-weight:700;padding:6px 9px;border-radius:999px;background:var(--accent-soft);color:var(--accent);white-space:nowrap;flex-shrink:0}
+.admin-role-admin{background:var(--accent);color:var(--surface)}
+.admin-user-status{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+.admin-user-controls{display:grid;grid-template-columns:minmax(0,1fr) auto;align-items:end;gap:8px}
+.admin-user-controls select{min-width:0;width:100%}
+.admin-user-actions{display:flex;align-items:center;justify-content:space-between;gap:4px;flex-wrap:wrap}
+.admin-user-actions button{font-size:12px;min-height:40px;justify-content:flex-start}
+@media(min-width:600px){.admin-directory-summary{grid-template-columns:repeat(3,minmax(0,1fr))}.admin-directory-summary div:last-child{grid-column:auto;border-top:0;border-left:1px solid var(--line);padding:0 0 0 16px}}
+@media(max-width:350px){.admin-user-heading{flex-wrap:wrap}.admin-role{margin-left:48px}.admin-user-controls{grid-template-columns:1fr}.admin-user-controls button{width:100%}}

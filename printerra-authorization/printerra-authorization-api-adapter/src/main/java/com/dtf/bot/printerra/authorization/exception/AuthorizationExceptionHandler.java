@@ -1,10 +1,6 @@
 package com.dtf.bot.printerra.authorization.exception;
 
-import org.springframework.http.CacheControl;
-import org.springframework.http.HttpHeaders;
-import org.springframework.http.HttpStatus;
-import org.springframework.http.ProblemDetail;
-import org.springframework.http.ResponseEntity;
+import org.springframework.http.*;
 import org.springframework.http.converter.HttpMessageNotReadableException;
 import org.springframework.web.bind.annotation.ExceptionHandler;
 import org.springframework.web.bind.annotation.RestControllerAdvice;
@@ -42,6 +38,16 @@ public class AuthorizationExceptionHandler {
     @ExceptionHandler(HttpMessageNotReadableException.class)
     public ResponseEntity<ProblemDetail> malformedJson(HttpMessageNotReadableException ex) {
         return problem(HttpStatus.BAD_REQUEST, "INVALID_REQUEST", "Некорректное тело запроса");
+    }
+
+    @ExceptionHandler(AccessConflictException.class)
+    public ResponseEntity<ProblemDetail> conflict(AccessConflictException ex){
+        return problem(HttpStatus.CONFLICT,"ACCESS_CONFLICT",ex.getMessage());
+    }
+
+    @ExceptionHandler(AdminUserNotFoundException.class)
+    public ResponseEntity<ProblemDetail> missingAdminUser(AdminUserNotFoundException ex){
+        return problem(HttpStatus.NOT_FOUND,"USER_NOT_FOUND",ex.getMessage());
     }
 
     private static ResponseEntity<ProblemDetail> problem(HttpStatus status, String code, String message) {

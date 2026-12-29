@@ -5,7 +5,8 @@ import org.springframework.mock.web.MockFilterChain;
 import org.springframework.mock.web.MockHttpServletRequest;
 import org.springframework.mock.web.MockHttpServletResponse;
 
-import static org.junit.jupiter.api.Assertions.*;
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertThrows;
 
 class InternalRequestFilterTest {
     private static final String AUTH = "a".repeat(32);
@@ -28,6 +29,20 @@ class InternalRequestFilterTest {
         assertEquals(401, invoke("GET", "/internal/users/executor", null));
         assertEquals(401, invoke("GET", "/internal/users/executor", "wrong"));
         assertEquals(403, invoke("DELETE", "/internal/users/telegram/101", AUTH));
+    }
+
+    @Test
+    void onlyAuthorizationServiceCanReachAdminRoutes() throws Exception {
+        assertEquals(200, invoke("GET", "/internal/admin/users", AUTH));
+        assertEquals(403, invoke("GET", "/internal/admin/users", ORDERS));
+        assertEquals(200, invoke("POST", "/internal/admin/users", AUTH));
+        assertEquals(403, invoke("POST", "/internal/admin/users", ORDERS));
+        assertEquals(200, invoke("PATCH", "/internal/admin/users/101", AUTH));
+        assertEquals(403, invoke("DELETE", "/internal/admin/users/101", ORDERS));
+        assertEquals(200, invoke("PUT", "/internal/admin/default-executor", AUTH));
+        assertEquals(403, invoke("PUT", "/internal/admin/default-executor", ORDERS));
+        assertEquals(403, invoke("GET", "/internal/admin/secret", AUTH));
+        assertEquals(403, invoke("PATCH", "/internal/admin/users/101/extra", AUTH));
     }
 
     @Test

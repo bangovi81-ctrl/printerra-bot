@@ -1,6 +1,2 @@
 package com.dtf.bot.printerra.authorization.enums;
-
-public enum UserRole {
-    USER,
-    EXECUTOR
-}
+public enum UserRole { USER, EXECUTOR, ADMIN }

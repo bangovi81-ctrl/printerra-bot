@@ -1,4 +1,4 @@
-import type { Create, Edit, Filter, Login, Order, OrderFile, Page, Status, User } from "./types";
+import type { AccessDirectory, Role, Create, Edit, Filter, Login, Order, OrderFile, Page, Status, User } from "./types";
 export class ApiError extends Error {
   constructor(public status: number, message: string) { super(message); this.name = "ApiError"; }
 }
@@ -44,3 +44,19 @@ export async function createDownloadTicket(token: string, id: number, file: Orde
   return (await call(filePath(id,file)+"/download-ticket",token,{method:"POST"})).json();
 }
 export const errorMessage = (err: unknown) => err instanceof Error ? err.message : "Неизвестная ошибка";
+
+const admin=auth+"/admin";
+export const listAccessUsers=async(token:string,signal?:AbortSignal):Promise<AccessDirectory>=>
+  (await call(admin+"/users",token,{signal})).json();
+export async function addAccessUser(token:string,telegramId:string,role:Role):Promise<void>{
+  await call(admin+"/users",token,json({telegramId,role},"POST"));
+}
+export async function changeAccessRole(token:string,id:string,role:Role):Promise<void>{
+  await call(admin+"/users/"+encodeURIComponent(id),token,json({role},"PATCH"));
+}
+export async function removeAccessUser(token:string,id:string):Promise<void>{
+  await call(admin+"/users/"+encodeURIComponent(id),token,{method:"DELETE"});
+}
+export async function setDefaultExecutor(token:string,telegramId:string):Promise<void>{
+  await call(admin+"/default-executor",token,json({telegramId},"PUT"));
+}

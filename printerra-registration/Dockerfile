@@ -15,7 +15,7 @@ RUN --mount=type=cache,target=/root/.m2 \
 
 FROM eclipse-temurin:27-jre AS runtime
 WORKDIR /app
-RUN mkdir -p /app/storage/orders && chown -R 10001:10001 /app
+RUN mkdir -p /app/storage/orders /app/access && chown -R 10001:10001 /app
 COPY --from=build /workspace/printerra-registration/printerra-registration-microservice/target/printerra-registration-microservice-0.0.1-SNAPSHOT.jar /app/app.jar
 USER 10001:10001
 EXPOSE 8081
