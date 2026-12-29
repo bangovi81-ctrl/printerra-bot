@@ -4,7 +4,7 @@ services:
   registration:
     image: printerra/registration:local
     build:
-      context: ../../AppData/Local/Temp
+      context: .
       dockerfile: printerra-registration/Dockerfile
     restart: unless-stopped
     depends_on:
@@ -27,7 +27,7 @@ services:
   authorization:
     image: printerra/authorization:local
     build:
-      context: ../../AppData/Local/Temp
+      context: .
       dockerfile: printerra-authorization/Dockerfile
     restart: unless-stopped
     depends_on:
@@ -61,7 +61,7 @@ services:
   orders:
     image: printerra/orders:local
     build:
-      context: ../../AppData/Local/Temp
+      context: .
       dockerfile: printerra-orders/Dockerfile
     restart: unless-stopped
     depends_on:
@@ -97,7 +97,7 @@ services:
   notifications:
     image: printerra/notifications:local
     build:
-      context: ../../AppData/Local/Temp
+      context: .
       dockerfile: printerra-notifications/Dockerfile
     restart: unless-stopped
     depends_on:
