@@ -9,6 +9,13 @@ import java.io.IOException;
 public final class EmployeeAuthenticationFilter extends OncePerRequestFilter {
     private final OrderAuthenticationApi authentication;
     public EmployeeAuthenticationFilter(OrderAuthenticationApi authentication){this.authentication=authentication;}
+    @Override protected boolean shouldNotFilter(HttpServletRequest request) {
+        // Only this exact capability endpoint is public. No CRUD or ticket issuance bypass.
+        String path = request.getRequestURI().substring(request.getContextPath().length());
+        String method = request.getMethod();
+        return ("GET".equals(method) || "HEAD".equals(method) || "OPTIONS".equals(method))
+                && path.matches("/api/v1/orders/downloads/[A-Za-z0-9_-]{43}");
+    }
     @Override protected void doFilterInternal(HttpServletRequest request,HttpServletResponse response,
             FilterChain chain)throws ServletException,IOException{
         try{

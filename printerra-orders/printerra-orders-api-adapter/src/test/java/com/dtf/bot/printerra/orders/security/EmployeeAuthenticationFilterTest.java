@@ -22,6 +22,24 @@ class EmployeeAuthenticationFilterTest {
         assertEquals(actor,good.getAttribute("authenticatedActor"));
         assertEquals(200,goodResponse.getStatus());
     }
+    @Test void onlyExactCapabilityRouteBypassesJwt() throws Exception {
+        var filter=new EmployeeAuthenticationFilter(header->{throw new InvalidTokenException("bad");});
+        String path="/api/v1/orders/downloads/"+"a".repeat(43);
+        for(String method:java.util.List.of("GET","HEAD","OPTIONS")){
+            var response=new MockHttpServletResponse();
+            filter.doFilter(new MockHttpServletRequest(method,path),response,new MockFilterChain());
+            assertEquals(200,response.getStatus());
+        }
+        for(String protectedPath:java.util.List.of(path+"/extra","/api/v1/orders/12345",
+                "/api/v1/orders/12345/files/00000000-0000-4000-8000-000000000001/download-ticket")){
+            var response=new MockHttpServletResponse();
+            filter.doFilter(new MockHttpServletRequest("GET",protectedPath),response,new MockFilterChain());
+            assertEquals(401,response.getStatus());
+        }
+        var response=new MockHttpServletResponse();
+        filter.doFilter(new MockHttpServletRequest("POST",path),response,new MockFilterChain());
+        assertEquals(401,response.getStatus());
+    }
     @Test void restrictsInternalServiceTokenToStart()throws Exception{
         var filter=new InternalRequestFilter("x".repeat(32));
         var request=new MockHttpServletRequest("POST","/internal/orders/12345/start");

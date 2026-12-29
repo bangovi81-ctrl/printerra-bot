@@ -3,6 +3,8 @@ import { chromium } from "playwright";
 import assert from "node:assert/strict";
 const browser=await chromium.launch({headless:true,...(process.env.CHROMIUM_PATH?{executablePath:process.env.CHROMIUM_PATH}:{})});
 const page=await browser.newPage({viewport:{width:390,height:844},deviceScaleFactor:1,isMobile:true,hasTouch:true,acceptDownloads:true});
+await page.addInitScript(()=>Object.defineProperty(window,"showSaveFilePicker",{value:undefined,configurable:true}));
+const ticketPath="/api/v1/orders/downloads/"+"x".repeat(43);
 const errors=[];
 page.on("pageerror",e=>errors.push(e.message));
 const user={userId:"00000000-0000-4000-8000-000000000001",telegramId:123456789,firstName:"Тест",lastName:null,username:"test",role:"EXECUTOR",active:true};
@@ -16,6 +18,7 @@ await page.route("**/api/v1/**",async route=>{
   if(url.pathname==="/api/v1/auth/telegram"){
      loginCount++;assert.equal(request.postDataJSON().initData,"mock-data");return send({accessToken:"mock-jwt",tokenType:"Bearer",expiresIn:900,user});
   }
+  if(url.pathname===ticketPath)return route.fulfill({status:200,body:"mock file",contentType:"application/octet-stream",headers:{"Content-Disposition":'attachment; filename="print.png"'}});
   assert.equal(request.headers().authorization,"Bearer mock-jwt");
   if(url.pathname==="/api/v1/orders"&&method==="GET"){
     const status=url.searchParams.get("status");const index=Number(url.searchParams.get("page"));listQueries.push({status,index});const filtered=orders.filter(o=>status==="ALL"||o.status===status);
@@ -35,6 +38,7 @@ await page.route("**/api/v1/**",async route=>{
   const match=url.pathname.match(/^\/api\/v1\/orders\/(\d+)(.*)$/);
   if(!match)return send({detail:"Not found"},404);
   const o=orders.find(o=>o.orderId===Number(match[1]));if(!o)return send({detail:"Заказ не найден"},404);
+  if(method==="POST"&&match[2].endsWith("/download-ticket"))return send({path:ticketPath,expiresInSeconds:300});
   if(method==="GET"&&match[2].startsWith("/files/"))return route.fulfill({status:200,body:"mock file",contentType:"application/octet-stream"});
   if(method==="GET")return send(o);
   if(method==="PATCH"){Object.assign(o,request.postDataJSON());return send(o);}

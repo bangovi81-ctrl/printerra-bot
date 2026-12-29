@@ -1,5 +1,9 @@
 type TelegramWebApp = {
   initData: string;
+  platform?: string;
+  isVersionAtLeast?: (version: string) => boolean;
+  downloadFile?: (params: {url: string; file_name: string}, callback?: (accepted: boolean) => void) => void;
+  openLink?: (url: string) => void;
   colorScheme?: "light" | "dark";
   ready: () => void;
   expand: () => void;

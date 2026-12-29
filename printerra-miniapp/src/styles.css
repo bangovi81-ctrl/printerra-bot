@@ -5,3 +5,12 @@
 .filters{display:grid;grid-template-columns:auto 1fr 1fr 1fr;overflow:visible;gap:6px}
 .filters .pill{min-width:0;padding:8px 8px;font-size:12px}
 @media(max-width:350px){.filters{grid-template-columns:1fr 1fr}}
+
+/* Order attachments: preview on a neutral background, including transparent PNG/SVG. */
+.order-attachment{display:grid;min-width:0;gap:10px}
+.order-attachment+.order-attachment{padding-top:16px;border-top:1px solid var(--line)}
+.image-preview{display:grid;place-items:center;min-height:110px;max-width:100%;padding:12px;border:1px solid var(--line);border-radius:12px;overflow:hidden;background:var(--bg)}
+.image-preview img{display:block;max-width:100%;width:auto;max-height:310px;object-fit:contain;background-color:#fff;background-image:conic-gradient(#e9edf1 25%,#fff 0 50%,#e9edf1 0 75%,#fff 0);background-size:18px 18px}
+.image-preview p{text-align:center}
+.order-attachment .icon-button{flex-shrink:0}
+.download-fallback{justify-self:start;min-height:40px;font-size:13px;padding:8px 12px}

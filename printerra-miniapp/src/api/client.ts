@@ -35,11 +35,12 @@ export async function createOrder(token: string, metadata: Create, files: File[]
 export const editOrder = async (token:string,id:number,body:Edit):Promise<Order> => (await call(orders+"/"+id,token,json(body,"PATCH"))).json();
 export const changeStatus = async (token:string,id:number,status:Status):Promise<Order> => (await call(orders+"/"+id+"/status",token,json({status},"PATCH"))).json();
 export async function deleteOrder(token:string,id:number):Promise<void> { await call(orders+"/"+id,token,{method:"DELETE"}); }
-export async function downloadFile(token:string,id:number,file:OrderFile) {
-  const res = await call(orders+"/"+id+"/files/"+encodeURIComponent(file.fileId),token);
-  const url = URL.createObjectURL(await res.blob());
-  const a = document.createElement("a");
-  a.href = url; a.download = file.originalName; document.body.append(a); a.click(); a.remove();
-  window.setTimeout(() => URL.revokeObjectURL(url), 60_000);
+const filePath = (id: number, file: OrderFile) => orders+"/"+id+"/files/"+encodeURIComponent(file.fileId);
+export async function fetchOrderFile(token: string, id: number, file: OrderFile, signal?: AbortSignal): Promise<Response> {
+  return call(filePath(id,file),token,{signal});
+}
+export type DownloadTicket = { path: string; expiresInSeconds: number };
+export async function createDownloadTicket(token: string, id: number, file: OrderFile): Promise<DownloadTicket> {
+  return (await call(filePath(id,file)+"/download-ticket",token,{method:"POST"})).json();
 }
 export const errorMessage = (err: unknown) => err instanceof Error ? err.message : "Неизвестная ошибка";

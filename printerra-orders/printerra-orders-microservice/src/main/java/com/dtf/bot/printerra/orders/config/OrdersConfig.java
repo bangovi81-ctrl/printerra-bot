@@ -57,6 +57,9 @@ public class OrdersConfig {
             OrderAuthenticationService authentication,OrderAccessPolicy policy,OrderValidator validator,OrderMapper mapper,Clock clock){
         return new OrderService(repo,storage,registration,authentication,policy,validator,mapper,clock);
     }
+    @Bean DownloadTicketApi downloadTicketApi(OrdersApi orders, OrderAuthenticationService authentication, Clock clock) {
+        return new DownloadTicketService(orders, authentication, clock);
+    }
     @Bean InternalOrdersApi internalOrdersApi(OrderRepositoryPort repo,OrderAuthenticationService authentication,
             OrderAccessPolicy policy,OrderValidator validator,Clock clock){
         return new InternalOrderService(repo,authentication,policy,validator,clock);
