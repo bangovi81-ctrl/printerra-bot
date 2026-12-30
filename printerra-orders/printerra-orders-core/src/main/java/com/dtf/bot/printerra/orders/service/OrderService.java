@@ -27,23 +27,17 @@ public class OrderService implements OrdersApi {
     private final OrderValidator validator;
     private final OrderMapper mapper;
     private final Clock clock;
-
     public OrderService(OrderRepositoryPort repository, FileStoragePort storage, RegistrationPort registration,
                         OrderAccessPolicy policy,
                         OrderValidator validator, OrderMapper mapper, Clock clock) {
-        this.repository = repository;
-        this.storage = storage;
-        this.registration = registration;
-        this.policy = policy;
-        this.validator = validator;
-        this.mapper = mapper;
-        this.clock = clock;
+        this.repository = repository; this.storage = storage; this.registration = registration;
+        this.policy = policy; this.validator = validator;
+        this.mapper = mapper; this.clock = clock;
     }
-
     @Override
     public OrderResponse create(Actor actor, CreateOrderRequest request, List<UploadPart> parts) {
         policy.requireEmployee(actor);
-        var sizes = validator.validateCreate(request, parts);
+        var details = validator.validateCreateDetails(request, parts);
         int orderId = request.orderId();
         if (repository.findById(orderId).isPresent()) throw new OrderAlreadyExistsException("Заказ уже существует");
         Long executorId = registration.getDefaultExecutorId();
@@ -62,7 +56,8 @@ public class OrderService implements OrdersApi {
                 long limit = Math.min(validator.maxFileBytes(), validator.maxTotalBytes() - total);
                 StoredFile stored = storage.store(fileId, part, limit);
                 files.add(new OrderFile(fileId, orderId, i, stored.path(),
-                        validator.safeOriginalName(part.originalName()), stored.sizeBytes(), sizes.get(i)));
+                        validator.safeOriginalName(part.originalName()), stored.sizeBytes(), details.get(i).printSize(),
+                        details.get(i).mugPosition(), details.get(i).comment()));
                 total += stored.sizeBytes();
             }
         } catch (RuntimeException ex) {
@@ -85,15 +80,10 @@ public class OrderService implements OrdersApi {
         }
         // On unknown commit/network failure retain files rather than delete potentially committed data.
     }
-
-    @Override
-    public OrderResponse get(Actor actor, int id) {
-        policy.requireEmployee(actor);
-        return mapper.toResponse(find(id));
+    @Override public OrderResponse get(Actor actor, int id) {
+        policy.requireEmployee(actor); return mapper.toResponse(find(id));
     }
-
-    @Override
-    public OrderPageResponse list(Actor actor, OrderStatus status, int page) {
+    @Override public OrderPageResponse list(Actor actor, OrderStatus status, int page) {
         policy.requireEmployee(actor);
         if (page < 0 || page > 100000) throw new InvalidOrderException("Некорректная страница");
         var result = repository.list(status, page * PAGE_SIZE, PAGE_SIZE);
@@ -101,14 +91,10 @@ public class OrderService implements OrdersApi {
         return new OrderPageResponse(result.orders().stream().map(mapper::toResponse).toList(),
                 page, PAGE_SIZE, result.total(), totalPages, page > 0, (long) page + 1 < totalPages);
     }
-
-    @Override
-    public OrderResponse edit(Actor actor, int id, EditOrderRequest request) {
-        var original = find(id);
-        var o = original.order();
-        policy.requireEditor(actor, o);
+    @Override public OrderResponse edit(Actor actor, int id, EditOrderRequest request) {
+        var original = find(id); var o = original.order(); policy.requireEditor(actor, o);
         if (request == null || (request.phone() == null && request.pickupPoint() == null && request.description() == null
-                && request.category() == null && request.productType() == null && request.productName() == null && request.paymentStatus() == null))
+                && request.category() == null && request.productType() == null && request.productName() == null && request.paymentStatus() == null && request.sizes() == null))
             throw new InvalidOrderException("Укажите поле для редактирования");
         var category = request.category() == null ? o.category() : request.category();
         var productType = request.productType() == null ? o.productType() : request.productType();
@@ -123,58 +109,57 @@ public class OrderService implements OrdersApi {
                 o.executorTelegramId(), request.phone() == null ? o.phone() : validator.normalizePhone(request.phone()),
                 request.pickupPoint() == null ? o.pickupPoint() : request.pickupPoint(),
                 request.description() == null ? o.description() : validator.normalizeDescription(request.description()),
-                o.status(), o.uploadMode(), o.fileCount(), o.version() + 1, o.callbackStarted(), o.createdAt(), clock.instant(),
+                o.status(), o.uploadMode(), o.fileCount(), o.version()+1, o.callbackStarted(), o.createdAt(), clock.instant(),
                 category, productType, productName, paymentStatus);
-        return mapper.toResponse(repository.update(original, updated, null));
+        // A category change must not leave incompatible print instructions behind.
+        if (request.sizes() == null) {
+            if (OrderValidator.printRulesChanged(o.category(), o.productType(), category, productType))
+                throw new InvalidOrderException("Укажите параметры файлов для новой категории");
+            return mapper.toResponse(repository.update(original, updated, null));
+        }
+        var details = validator.validateFileDetails(category, productType, o.uploadMode(), original.files().size(), request.sizes());
+        List<OrderFile> replacementFiles = new ArrayList<>();
+        for (int i = 0; i < original.files().size(); i++) {
+            var f = original.files().get(i);
+            var d = details.get(i);
+            replacementFiles.add(new OrderFile(f.fileId(), f.orderId(), f.fileIndex(), f.storagePath(),
+                    f.originalName(), f.sizeBytes(), d.printSize(), d.mugPosition(), d.comment()));
+        }
+        return mapper.toResponse(repository.updateWithFiles(original, updated, replacementFiles, null));
     }
-
-    @Override
-    public OrderResponse changeStatus(Actor actor, int id, StatusRequest request) {
-        var original = find(id);
-        var o = original.order();
-        policy.requireExecutor(actor, o);
+    @Override public OrderResponse changeStatus(Actor actor, int id, StatusRequest request) {
+        var original = find(id); var o = original.order(); policy.requireExecutor(actor, o);
         if (request == null || request.status() == null) throw new InvalidOrderException("Укажите статус");
         if (o.status() == request.status()) return mapper.toResponse(original);
         var event = request.status() == OrderStatus.CLOSED
                 ? new OrderEvent(UUID.randomUUID(), id, EventType.ORDER_CLOSED, o.creatorTelegramId()) : null;
         return mapper.toResponse(repository.update(original, change(o, request.status(), o.callbackStarted(), clock), event));
     }
-
-    @Override
-    public void delete(Actor actor, int id) {
-        var original = find(id);
-        policy.requireEditor(actor, original.order());
+    @Override public void delete(Actor actor, int id) {
+        var original = find(id); policy.requireEditor(actor, original.order());
         repository.delete(original); // DB, then file cleanup. Failed cleanup leaves an orphan, not a broken order.
         cleanup(original.files());
     }
-
-    @Override
-    public DownloadFile download(Actor actor, int id, UUID fileId) {
+    @Override public DownloadFile download(Actor actor, int id, UUID fileId) {
         policy.requireEmployee(actor);
         var f = find(id).files().stream().filter(x -> x.fileId().equals(fileId)).findFirst()
                 .orElseThrow(() -> new FileNotFoundException("Файл не найден"));
         return new DownloadFile(f.originalName(), f.sizeBytes(), storage.open(f.storagePath(), f.sizeBytes()));
     }
-
     private OrderAggregate find(int id) {
         validator.validateId(id);
         return repository.findById(id).orElseThrow(() -> new OrderNotFoundException("Заказ не найден"));
     }
-
     private void cleanup(List<OrderFile> files) {
         for (var file : files) {
-            try {
-                storage.delete(file.storagePath());
-            } catch (RuntimeException ignored) {
-                System.getLogger(OrderService.class.getName()).log(System.Logger.Level.WARNING, "Orphan file cleanup failed: " + file.fileId());
-            }
+            try { storage.delete(file.storagePath()); }
+            catch (RuntimeException ignored) { System.getLogger(OrderService.class.getName()).log(System.Logger.Level.WARNING, "Orphan file cleanup failed: " + file.fileId()); }
         }
     }
-
     static Order change(Order o, OrderStatus status, boolean callbackStarted, Clock clock) {
         return new Order(o.orderId(), o.creationEventId(), o.creatorUserId(), o.creatorTelegramId(),
                 o.executorTelegramId(), o.phone(), o.pickupPoint(), o.description(), status, o.uploadMode(),
-                o.fileCount(), o.version() + 1, callbackStarted, o.createdAt(), clock.instant(),
+                o.fileCount(), o.version()+1, callbackStarted, o.createdAt(), clock.instant(),
                 o.category(), o.productType(), o.productName(), o.paymentStatus());
     }
 }

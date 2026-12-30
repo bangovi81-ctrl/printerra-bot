@@ -37,6 +37,7 @@ class PostgresOrdersRepositoryTest {
                   phone,pickup_point,description,status,upload_mode,file_count,version,callback_started,created_at,updated_at)
                 VALUES (54321,?,?,101,202,'12345678','IZMAIL','Legacy','OPEN','OTHER',1,0,false,now(),now())
                 """,UUID.randomUUID(),UUID.randomUUID());
+            jdbc.update("INSERT INTO order_files (file_id,order_id,file_index,storage_path,original_name,size_bytes,print_size) VALUES (?,54321,0,'legacy.blob','legacy.png',10,'A4')",UUID.randomUUID());
             Flyway.configure().dataSource(ds).schemas(schema).defaultSchema(schema).locations("classpath:db/migration").load().migrate();
             var repo=new JdbcOrderRepositoryAdapter(new NamedParameterJdbcTemplate(ds),new DataSourceTransactionManager(ds));
             var legacy=repo.findById(54321).orElseThrow().order();
@@ -45,6 +46,10 @@ class PostgresOrdersRepositoryTest {
             assertEquals("",legacy.productName());
             assertEquals(PaymentStatus.UNSPECIFIED,legacy.paymentStatus());
             assertEquals(OrderStatus.OPEN,legacy.status());
+            var legacyFile=repo.findById(54321).orElseThrow().files().getFirst();
+            assertEquals("A4",legacyFile.printSize());
+            assertEquals(MugPosition.UNSPECIFIED,legacyFile.mugPosition());
+            assertEquals("",legacyFile.comment());
             assertThrows(org.springframework.dao.DataIntegrityViolationException.class,()->jdbc.update(
                 "UPDATE orders SET category='TEXTILE',product_type='MUGS',product_name='Mug' WHERE order_id=54321"));
         }finally{jdbc.execute("DROP SCHEMA IF EXISTS "+schema+" CASCADE");}
@@ -77,7 +82,10 @@ class PostgresOrdersRepositoryTest {
             outbox.markDelivered(second,now.plusSeconds(122));
             Order closed=new Order(order.orderId(),eventId,order.creatorUserId(),101,202,order.phone(),order.pickupPoint(),
                     order.description(),OrderStatus.CLOSED,order.uploadMode(),1,1,false,now,now.plusSeconds(123), OrderCategory.SUBLIMATION, ProductType.MUGS, "White mug", PaymentStatus.PAID);
-            var current=repo.update(aggregate,closed,new OrderEvent(UUID.randomUUID(),12345,EventType.ORDER_CLOSED,101));
+            var updatedFile=new OrderFile(fileId,12345,0,fileId+".blob","x.png",10,"HEIGHT:85",MugPosition.BEHIND_HANDLE,"Print here");
+            var current=repo.updateWithFiles(aggregate,closed,List.of(updatedFile),new OrderEvent(UUID.randomUUID(),12345,EventType.ORDER_CLOSED,101));
+            assertEquals(updatedFile,repo.findById(12345).orElseThrow().files().getFirst());
+            assertThrows(org.springframework.dao.DataIntegrityViolationException.class,()->jdbc.update("UPDATE order_files SET print_size='A4' WHERE order_id=12345"));
             var updated=repo.findById(12345).orElseThrow().order();
             assertEquals(OrderCategory.SUBLIMATION,updated.category());
             assertEquals(ProductType.MUGS,updated.productType());

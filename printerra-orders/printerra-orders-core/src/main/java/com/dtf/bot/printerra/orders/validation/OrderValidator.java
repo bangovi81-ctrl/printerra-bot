@@ -2,12 +2,10 @@ package com.dtf.bot.printerra.orders.validation;
 
 import com.dtf.bot.printerra.orders.dto.CreateOrderRequest;
 import com.dtf.bot.printerra.orders.dto.SizeRequest;
-import com.dtf.bot.printerra.orders.enums.OrderCategory;
-import com.dtf.bot.printerra.orders.enums.PaymentStatus;
-import com.dtf.bot.printerra.orders.enums.ProductType;
-import com.dtf.bot.printerra.orders.enums.UploadMode;
+import com.dtf.bot.printerra.orders.enums.*;
 import com.dtf.bot.printerra.orders.exception.InvalidOrderException;
 import com.dtf.bot.printerra.orders.mapper.PrintSizeMapper;
+import com.dtf.bot.printerra.orders.model.FilePrintDetails;
 import com.dtf.bot.printerra.orders.model.UploadPart;
 
 import java.util.ArrayList;
@@ -25,7 +23,11 @@ public class OrderValidator {
     public void validateId(int id) {
         if (id < 10000 || id > 99999) throw invalid("ID заказа должен состоять из 5 цифр");
     }
+    /** Legacy callers that need only the encoded sizes. */
     public List<String> validateCreate(CreateOrderRequest r, List<UploadPart> files) {
+        return validateCreateDetails(r,files).stream().map(FilePrintDetails::printSize).toList();
+    }
+    public List<FilePrintDetails> validateCreateDetails(CreateOrderRequest r, List<UploadPart> files) {
         if (r == null || r.orderId() == null || r.pickupPoint() == null || r.uploadMode() == null
                 || r.fileCount() == null || files == null) throw invalid("Заполните все поля заказа");
         validateId(r.orderId()); normalizePhone(r.phone()); normalizeDescription(r.description());
@@ -41,13 +43,54 @@ public class OrderValidator {
                     || maxTotalBytes - total < f.declaredBytes()) throw invalid("Файл пустой или превышен лимит загрузки");
             total += f.declaredBytes();
         }
-        if (r.uploadMode() == UploadMode.OTHER) {
-            if (r.sizes() != null && !r.sizes().isEmpty()) throw invalid("Для режима OTHER размер не указывается");
-            return List.of("NOT_APPLICABLE");
+        // Legacy clients used an empty sizes list for a single non-image textile attachment.
+        if (r.category() == OrderCategory.TEXTILE && r.uploadMode() == UploadMode.OTHER
+                && (r.sizes() == null || r.sizes().isEmpty()))
+            return List.of(new FilePrintDetails("NOT_APPLICABLE", MugPosition.NOT_APPLICABLE, ""));
+        return validateFileDetails(r.category(), r.productType(), r.uploadMode(), n, r.sizes());
+    }
+    public static boolean isMug(ProductType type) {
+        return type == ProductType.MUGS || type == ProductType.THERMAL_MUGS;
+    }
+    /** Independent category + mug rules; used when creating and updating existing attachments. */
+    public static boolean printRulesChanged(OrderCategory oldCategory, ProductType oldType,
+                                             OrderCategory newCategory, ProductType newType) {
+        return oldCategory != newCategory || isMug(oldType) != isMug(newType);
+    }
+    public List<FilePrintDetails> validateFileDetails(OrderCategory category, ProductType type, UploadMode mode,
+                                                      int n, List<SizeRequest> requests) {
+        if (category == null || category == OrderCategory.UNSPECIFIED || type == null || type.category() != category)
+            throw invalid("Выберите категорию заказа");
+        if (requests == null || requests.size() != n) throw invalid("Укажите размер каждого файла");
+        List<FilePrintDetails> encoded = new ArrayList<>();
+        for (SizeRequest r : requests) {
+            if (r == null || r.format() == null) throw invalid("Укажите размер каждого файла");
+            String printSize;
+            if (category == OrderCategory.SUBLIMATION) {
+                if (r.format() != ImageSize.HEIGHT_MM) throw invalid("Укажите высоту изображения в мм");
+                printSize = sizes.encode(r);
+            } else if (mode == UploadMode.OTHER) {
+                if (r.format() != ImageSize.NOT_APPLICABLE || r.widthMm() != null || r.heightMm() != null)
+                    throw invalid("Для режима OTHER размер не указывается");
+                printSize = "NOT_APPLICABLE";
+            } else {
+                if (r.format() == ImageSize.HEIGHT_MM || r.format() == ImageSize.NOT_APPLICABLE)
+                    throw invalid("Выберите формат текстиля или свой размер");
+                printSize = sizes.encode(r);
+            }
+            MugPosition position = r.mugPosition();
+            if (isMug(type)) {
+                if (position == null || !position.isActualPosition()) throw invalid("Выберите позицию изображения на кружке");
+            } else {
+                if (position != null && position != MugPosition.NOT_APPLICABLE)
+                    throw invalid("Позиция доступна только для кружек");
+                position = MugPosition.NOT_APPLICABLE;
+            }
+            String comment = r.comment() == null ? "" : r.comment().strip();
+            if (comment.codePointCount(0, comment.length()) > 1000 || comment.indexOf(0) >= 0)
+                throw invalid("Комментарий к файлу — до 1000 символов");
+            encoded.add(new FilePrintDetails(printSize, position, comment));
         }
-        if (r.sizes() == null || r.sizes().size() != n) throw invalid("Укажите размер каждого файла");
-        List<String> encoded = new ArrayList<>();
-        for (SizeRequest size : r.sizes()) encoded.add(sizes.encode(size));
         return List.copyOf(encoded);
     }
     /** New and changed product details must identify a concrete category and its matching subtype. */

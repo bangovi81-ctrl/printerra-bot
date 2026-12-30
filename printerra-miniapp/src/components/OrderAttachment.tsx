@@ -4,6 +4,7 @@ import {errorMessage} from "../api/client";
 import {openPreparedDownload,prepareDownload,requestNativeDownload,saveInBrowser,type PreparedDownload} from "../api/fileHandling";
 import ImagePreview from "./ImagePreview";
 import Icon from "./Icon";
+import {actualPosition,mugPositions} from "../api/filePrint";
 import {telegram} from "../telegram";
 import {useI18n} from "../i18n/LanguageProvider";
 
@@ -52,6 +53,8 @@ export default function OrderAttachment({token,orderId,file,disabled,onFailure}:
       <div className="file-info"><strong>{file.originalName}</strong><small>{size(file.size)} · {bytes(file.sizeBytes,true)}</small></div>
       <button className="icon-button" aria-label={t("Скачать {name}",{name:file.originalName})} title={t("Скачать файл")} disabled={busy||disabled} onClick={download}><Icon name="download"/></button>
     </div>
+    {actualPosition(file.mugPosition)&&<p className="muted">{t("Позиция на кружке")}: {t(mugPositions[file.mugPosition])}</p>}
+    {file.comment?.trim()&&<p className="file-comment"><strong>{t("Комментарий")}:</strong> {file.comment}</p>}
     {busy&&<p className="muted" role="status">{t("Подготавливаем файл…")}</p>}
     {message&&<p className="muted" role="status">{t(message)}</p>}
     {prepared&&<button className="secondary download-fallback" disabled={busy||disabled} onClick={openBrowser}>{t("Сохранить через браузер")}</button>}

@@ -97,3 +97,8 @@
 .payment-unspecified{background:var(--bg);color:var(--muted);border:1px solid var(--line)}
 :root[data-theme=dark] .payment-paid{background:#234238;color:#a0e4c3}
 :root[data-theme=dark] .payment-unpaid{background:#473421;color:#ffcb8e}
+
+/* Per-image print specifications */
+.position-choice{justify-content:flex-start;text-align:left;width:100%}
+.file-comment{white-space:pre-wrap;overflow-wrap:anywhere;font-size:13px;line-height:1.45}
+.edit-file-parameters{padding-top:12px;border-top:1px solid var(--line);min-width:0;overflow-wrap:anywhere}

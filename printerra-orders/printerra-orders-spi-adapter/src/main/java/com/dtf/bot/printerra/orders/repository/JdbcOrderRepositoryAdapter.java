@@ -16,10 +16,7 @@ import java.sql.SQLException;
 import java.time.Instant;
 import java.time.OffsetDateTime;
 import java.time.ZoneOffset;
-import java.util.HashMap;
-import java.util.Map;
-import java.util.Optional;
-import java.util.UUID;
+import java.util.*;
 
 public class JdbcOrderRepositoryAdapter implements OrderRepositoryPort {
     private final NamedParameterJdbcTemplate jdbc;
@@ -44,7 +41,8 @@ public class JdbcOrderRepositoryAdapter implements OrderRepositoryPort {
     private static final RowMapper<OrderFile> FILE = (rs,n) -> new OrderFile(
             rs.getObject("file_id", UUID.class), rs.getInt("order_id"), rs.getInt("file_index"),
             rs.getString("storage_path"), rs.getString("original_name"),
-            rs.getLong("size_bytes"), rs.getString("print_size"));
+            rs.getLong("size_bytes"), rs.getString("print_size"),
+            MugPosition.valueOf(rs.getString("mug_position")), rs.getString("comment"));
 
     @Override public OrderAggregate create(OrderAggregate aggregate, OrderEvent createdEvent) {
         return write.execute(tx -> {
@@ -62,10 +60,10 @@ public class JdbcOrderRepositoryAdapter implements OrderRepositoryPort {
             if (inserted != 1) throw new OrderAlreadyExistsException("Заказ уже существует");
             for (OrderFile f : aggregate.files()) {
                 jdbc.update("""
-                    INSERT INTO order_files (file_id, order_id, file_index, storage_path, original_name, size_bytes, print_size)
-                    VALUES (:file,:order,:index,:path,:name,:bytes,:size)
+                    INSERT INTO order_files (file_id, order_id, file_index, storage_path, original_name, size_bytes, print_size, mug_position, comment)
+                    VALUES (:file,:order,:index,:path,:name,:bytes,:size,:position,:comment)
                     """, Map.of("file",f.fileId(),"order",f.orderId(),"index",f.fileIndex(),"path",f.storagePath(),
-                        "name",f.originalName(),"bytes",f.sizeBytes(),"size",f.printSize()));
+                        "name",f.originalName(),"bytes",f.sizeBytes(),"size",f.printSize(),"position",f.mugPosition().name(),"comment",f.comment()));
             }
             insertEvent(createdEvent, order.createdAt());
             return aggregate;
@@ -91,6 +89,16 @@ public class JdbcOrderRepositoryAdapter implements OrderRepositoryPort {
     }
 
     @Override public OrderAggregate update(OrderAggregate expected, Order replacement, OrderEvent event) {
+        return updateWithFiles(expected, replacement, expected.files(), event);
+    }
+    @Override public OrderAggregate updateWithFiles(OrderAggregate expected, Order replacement, List<OrderFile> files, OrderEvent event) {
+        if (files.size()!=expected.files().size()) throw new IllegalArgumentException("File count changed");
+        for (int i=0;i<files.size();i++) {
+            var a=expected.files().get(i);var b=files.get(i);
+            if (!a.fileId().equals(b.fileId()) || a.orderId()!=b.orderId() || a.fileIndex()!=b.fileIndex()
+                    || !a.storagePath().equals(b.storagePath()) || !a.originalName().equals(b.originalName()) || a.sizeBytes()!=b.sizeBytes())
+                throw new IllegalArgumentException("File identity changed");
+        }
         return write.execute(tx -> {
             Map<String,Object> p=parameters(replacement);
             p.put("expectedVersion",expected.order().version());
@@ -101,8 +109,18 @@ public class JdbcOrderRepositoryAdapter implements OrderRepositoryPort {
                 WHERE order_id=:id AND creation_event_id=:creation AND version=:expectedVersion
                 """,p);
             if (changed != 1) throw new OrderConflictException("Заказ изменился. Обновите данные.");
+            for (int i=0;i<files.size();i++) {
+                var f=files.get(i);
+                if (f.equals(expected.files().get(i))) continue;
+                int fileChanged=jdbc.update("""
+                    UPDATE order_files SET print_size=:size, mug_position=:position, comment=:comment
+                    WHERE file_id=:file AND order_id=:order
+                    """,Map.of("size",f.printSize(),"position",f.mugPosition().name(),"comment",f.comment(),
+                        "file",f.fileId(),"order",f.orderId()));
+                if(fileChanged!=1) throw new OrderConflictException("Заказ изменился. Обновите данные.");
+            }
             if (event != null) insertEvent(event,replacement.updatedAt());
-            return new OrderAggregate(replacement,expected.files());
+            return new OrderAggregate(replacement,files);
         });
     }
 

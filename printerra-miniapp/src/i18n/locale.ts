@@ -29,6 +29,7 @@ export function errorText(language:Language,message:string):string {
 }
 export const intlLocale=(language:Language)=>language==="ro"?"ro-MD":"ru-RU";
 export function sizeText(language:Language,size:PrintSize):string {
+  if(size.format==="HEIGHT_MM")return text(language,"Высота: {height} мм",{height:size.heightMm??"—"});
   if(size.format==="NOT_APPLICABLE")return text(language,"Не требуется");
   if(size.format==="CUSTOM"&&size.widthMm!==null&&size.heightMm!==null){
     return size.widthMm+" × "+size.heightMm+" "+text(language,"мм");

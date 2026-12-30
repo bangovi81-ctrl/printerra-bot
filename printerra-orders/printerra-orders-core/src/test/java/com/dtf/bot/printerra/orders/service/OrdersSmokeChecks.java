@@ -47,11 +47,13 @@ public final class OrdersSmokeChecks {
         var service=new OrderService(db,storage,registration,policy,validator,mapper,CLOCK);
         var internal=new InternalOrderService(db,auth,policy,validator,CLOCK);
         var upload=new UploadPart("../design.cdr",3,()->new ByteArrayInputStream(new byte[]{1,2,3}));
-        SizeRequest a3=new SizeRequest(ImageSize.A3,null,null);
+        SizeRequest a3=new SizeRequest(ImageSize.A3,null,null,null,"Front logo");
         var request=new CreateOrderRequest(12345,"+373 69123456",PickupPoint.IZMAIL,"DTF",UploadMode.SINGLE_IMAGE,1,List.of(a3), OrderCategory.TEXTILE, ProductType.MENS_T_SHIRTS, "DTF shirt", PaymentStatus.UNPAID);
         var created=service.create(CREATOR,request,List.of(upload));
         check(created.status()==OrderStatus.OPEN&&created.files().size()==1&&created.executorTelegramId()==202,"Created OPEN assigned");
         check(created.files().getFirst().originalName().equals("design.cdr"),"Safe filename");
+        check(created.files().getFirst().comment().equals("Front logo") && created.files().getFirst().mugPosition()==MugPosition.NOT_APPLICABLE,
+                "Textile comment retained; no mug positioning");
         check(created.category()==OrderCategory.TEXTILE && created.productType()==ProductType.MENS_T_SHIRTS
                 && created.productName().equals("DTF shirt") && created.paymentStatus()==PaymentStatus.UNPAID,
                 "Product and payment in created response");
@@ -75,7 +77,13 @@ public final class OrdersSmokeChecks {
         expect(AccessDeniedException.class,()->service.edit(OTHER,12345,new EditOrderRequest(null,null,null,null,null,null,PaymentStatus.PAID)));
         expect(InvalidOrderException.class,()->service.edit(CREATOR,12345,new EditOrderRequest(null,null,null,null,null,null,PaymentStatus.UNSPECIFIED)));
         expect(InvalidOrderException.class,()->service.edit(CREATOR,12345,new EditOrderRequest(null,null,null,OrderCategory.SUBLIMATION,null,null,null)));
-        var paid=service.edit(CREATOR,12345,new EditOrderRequest(null,null,null,OrderCategory.SUBLIMATION,ProductType.MUGS," White mug ",PaymentStatus.PAID));
+        expect(InvalidOrderException.class,()->service.edit(CREATOR,12345,new EditOrderRequest(null,null,null,OrderCategory.SUBLIMATION,ProductType.MUGS,"Mug",PaymentStatus.PAID)));
+        var paid=service.edit(CREATOR,12345,new EditOrderRequest(null,null,null,OrderCategory.SUBLIMATION,ProductType.MUGS," White mug ",PaymentStatus.PAID,
+                List.of(new SizeRequest(ImageSize.HEIGHT_MM,null,85,MugPosition.BEHIND_HANDLE,"Right-hand mug"))));
+        var mug=paid.files().getFirst();
+        check(mug.size().heightMm()==85 && mug.size().widthMm()==null && mug.mugPosition()==MugPosition.BEHIND_HANDLE
+                && mug.comment().equals("Right-hand mug") && mug.fileId().equals(created.files().getFirst().fileId()),
+                "Category change updates attachment metadata, not file identity");
         check(paid.status()==OrderStatus.OPEN && paid.paymentStatus()==PaymentStatus.PAID
                 && paid.category()==OrderCategory.SUBLIMATION && paid.productType()==ProductType.MUGS
                 && paid.productName().equals("White mug"),"Update product and payment independently of production");
@@ -114,7 +122,8 @@ public final class OrdersSmokeChecks {
         expect(OrderConflictException.class,()->internal.start(12345,new StartOrderRequest(creationId,202L)));
         service.changeStatus(EXECUTOR,12345,new StatusRequest(OrderStatus.OPEN));
         var preserved=service.get(CREATOR,12345);
-        check(preserved.paymentStatus()==PaymentStatus.PAID && preserved.productType()==ProductType.MUGS
+        check(preserved.files().getFirst().mugPosition()==MugPosition.BEHIND_HANDLE && preserved.files().getFirst().comment().equals("Right-hand mug")
+                && preserved.paymentStatus()==PaymentStatus.PAID && preserved.productType()==ProductType.MUGS
                 && preserved.productName().equals("White mug"),"Production transitions preserve payment and product");
         var unpaid=service.edit(EXECUTOR,12345,new EditOrderRequest(null,null,null,null,null,null,PaymentStatus.UNPAID));
         check(unpaid.status()==OrderStatus.OPEN && unpaid.paymentStatus()==PaymentStatus.UNPAID
@@ -140,6 +149,42 @@ public final class OrdersSmokeChecks {
         },CLOCK);
         check(delivery.deliverNext()&&outbox.retry==1,"Retry after notification network error");
         check(delivery.deliverNext()&&outbox.delivered,"Notification accepted");
+
+        // Category-aware file validation, including each image in a multi-file request.
+        var sublimationDb=new FakeRepo();var sublimationStorage=new FakeStorage();
+        var sublimation=new OrderService(sublimationDb,sublimationStorage,registration,policy,validator,mapper,CLOCK);
+        var rejected=List.of(
+                new SizeRequest(ImageSize.A4,null,null,MugPosition.OPPOSITE_HANDLE,""),
+                new SizeRequest(ImageSize.HEIGHT_MM,null,0,MugPosition.OPPOSITE_HANDLE,""),
+                new SizeRequest(ImageSize.HEIGHT_MM,30,80,MugPosition.OPPOSITE_HANDLE,""),
+                new SizeRequest(ImageSize.HEIGHT_MM,null,80,null,""),
+                new SizeRequest(ImageSize.HEIGHT_MM,null,80,MugPosition.UNSPECIFIED,""),
+                new SizeRequest(ImageSize.HEIGHT_MM,null,80,MugPosition.OPPOSITE_HANDLE,"x".repeat(1001)));
+        for(var bad:rejected)expect(InvalidOrderException.class,()->sublimation.create(CREATOR,
+                new CreateOrderRequest(12400,"12345678",PickupPoint.IZMAIL,"Mug",UploadMode.SINGLE_IMAGE,1,List.of(bad),
+                        OrderCategory.SUBLIMATION,ProductType.MUGS,"White mug",PaymentStatus.PAID),List.of(upload)));
+        check(sublimationStorage.blobs.isEmpty(),"Bad details are rejected before file writes");
+        var multiMug=sublimation.create(CREATOR,new CreateOrderRequest(12400,"12345678",PickupPoint.IZMAIL,"Mug",
+                UploadMode.MULTIPLE_IMAGES,2,List.of(new SizeRequest(ImageSize.HEIGHT_MM,null,85,MugPosition.OPPOSITE_HANDLE,"First"),
+                        new SizeRequest(ImageSize.HEIGHT_MM,null,75,MugPosition.IN_FRONT_OF_HANDLE,"Second")),
+                OrderCategory.SUBLIMATION,ProductType.THERMAL_MUGS,"Mug",PaymentStatus.PAID),List.of(upload,upload));
+        check(multiMug.files().get(0).size().heightMm()==85 && multiMug.files().get(1).size().heightMm()==75
+                && multiMug.files().get(0).mugPosition()==MugPosition.OPPOSITE_HANDLE
+                && multiMug.files().get(1).mugPosition()==MugPosition.IN_FRONT_OF_HANDLE
+                && multiMug.files().get(0).comment().equals("First") && multiMug.files().get(1).comment().equals("Second"),
+                "Independent per-file height, comment, position");
+        var bottle=sublimation.create(CREATOR,new CreateOrderRequest(12401,"12345678",PickupPoint.IZMAIL,"Bottle",UploadMode.OTHER,1,
+                List.of(new SizeRequest(ImageSize.HEIGHT_MM,null,120,null,"")),
+                OrderCategory.SUBLIMATION,ProductType.BOTTLES,"Bottle",PaymentStatus.UNPAID),List.of(upload));
+        check(bottle.files().getFirst().mugPosition()==MugPosition.NOT_APPLICABLE && bottle.files().getFirst().size().heightMm()==120,
+                "Sublimation OTHER requires height, non-mug no placement");
+        expect(InvalidOrderException.class,()->sublimation.create(CREATOR,new CreateOrderRequest(12402,"12345678",PickupPoint.IZMAIL,"Bottle",UploadMode.OTHER,1,
+                List.of(new SizeRequest(ImageSize.HEIGHT_MM,null,120,MugPosition.OPPOSITE_HANDLE,"")),
+                OrderCategory.SUBLIMATION,ProductType.BOTTLES,"Bottle",PaymentStatus.UNPAID),List.of(upload)));
+        var textileOther=sublimation.create(CREATOR,new CreateOrderRequest(12402,"12345678",PickupPoint.IZMAIL,"Other",UploadMode.OTHER,1,
+                List.of(new SizeRequest(ImageSize.NOT_APPLICABLE,null,null,null,"Cutting line")),
+                OrderCategory.TEXTILE,ProductType.MENS_T_SHIRTS,"Other",PaymentStatus.UNPAID),List.of(upload));
+        check(textileOther.files().getFirst().comment().equals("Cutting line"),"Comment on textile OTHER");
 
         // Registration can choose an ADMIN without any configured/registered EXECUTOR.
         var admin=new Actor(UUID.randomUUID(),808L,UserRole.ADMIN);
@@ -184,8 +229,11 @@ public final class OrdersSmokeChecks {
             return new OrderPage(found.stream().skip(offset).limit(limit).toList(),found.size());
         }
         public OrderAggregate update(OrderAggregate expected,Order replacement,OrderEvent event){
+            return updateWithFiles(expected,replacement,expected.files(),event);
+        }
+        public OrderAggregate updateWithFiles(OrderAggregate expected,Order replacement,List<OrderFile> files,OrderEvent event){
             if(!expected.equals(rows.get(replacement.orderId())))throw new OrderConflictException("conflict");
-            var updated=new OrderAggregate(replacement,expected.files());rows.put(replacement.orderId(),updated);
+            var updated=new OrderAggregate(replacement,files);rows.put(replacement.orderId(),updated);
             if(event!=null)events.add(event);return updated;
         }
         public void delete(OrderAggregate expected){

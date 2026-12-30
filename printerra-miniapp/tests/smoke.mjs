@@ -32,13 +32,16 @@ await page.route("**/api/v1/**",async route=>{
     assert.match(createdMultipart,/Content-Type: application\/json/i);
     assert.match(createdMultipart,/"orderId":12345/);
     assert.match(createdMultipart,/"uploadMode":"MULTIPLE_IMAGES"/);
-    assert.match(createdMultipart,/"widthMm":200,"heightMm":300/);
+    assert.match(createdMultipart,/"format":"HEIGHT_MM","heightMm":85,"mugPosition":"OPPOSITE_HANDLE","comment":"First art"/);
+    assert.match(createdMultipart,/"format":"HEIGHT_MM","heightMm":75,"mugPosition":"BEHIND_HANDLE","comment":"Second art"/);
     assert.equal((createdMultipart.match(/name="files"/g)||[]).length,2);
     assert.match(createdMultipart,/"category":"SUBLIMATION"/);
     assert.match(createdMultipart,/"productType":"MUGS"/);
     assert.match(createdMultipart,/"productName":"White mug"/);
     assert.match(createdMultipart,/"paymentStatus":"PAID"/);
-    const next={...makeOrder(12345),uploadMode:"MULTIPLE_IMAGES",fileCount:2,category:"SUBLIMATION",productType:"MUGS",productName:"White mug",paymentStatus:"PAID"};orders.push(next);return send(next,201);
+    const next={...makeOrder(12345),uploadMode:"MULTIPLE_IMAGES",fileCount:2,category:"SUBLIMATION",productType:"MUGS",productName:"White mug",paymentStatus:"PAID",files:[
+      {...file,originalName:"first.png",size:{format:"HEIGHT_MM",widthMm:null,heightMm:85,displayName:"85 mm"},mugPosition:"OPPOSITE_HANDLE",comment:"First art"},
+      {...file,fileId:"00000000-0000-4000-8000-000000000003",fileIndex:1,originalName:"second.psd",size:{format:"HEIGHT_MM",widthMm:null,heightMm:75,displayName:"75 mm"},mugPosition:"BEHIND_HANDLE",comment:"Second art"}]};orders.push(next);return send(next,201);
   }
   const match=url.pathname.match(/^\/api\/v1\/orders\/(\d+)(.*)$/);
   if(!match)return send({detail:"Not found"},404);
@@ -82,28 +85,37 @@ try{
   await page.getByLabel("ID заказа").fill("12345");
   await page.getByRole("radio",{name:/Несколько изображений/}).check();
   await page.getByRole("button",{name:"Продолжить"}).click();
-  await page.locator('input[type=file]').nth(0).setInputFiles({name:"first.png",mimeType:"image/png",buffer:Buffer.from("test1")});
-  await page.getByRole("button",{name:"A4",exact:true}).nth(0).click();
-  await page.locator('input[type=file]').nth(1).setInputFiles({name:"second.psd",mimeType:"application/octet-stream",buffer:Buffer.from("test2")});
-  await page.getByRole("button",{name:"Свой",exact:true}).nth(1).click();
-  await page.getByLabel("Ширина, мм").fill("200");await page.getByLabel("Длина, мм").fill("300");
-  if(process.env.SCREENSHOT_DIR){await page.evaluate(()=>scrollTo(0,0));await page.screenshot({path:process.env.SCREENSHOT_DIR+"/create.png"});}
-  await page.getByRole("button",{name:"Продолжить"}).click();
   await page.getByRole("button",{name:"Продолжить"}).click();
   await waitText("Выберите категорию заказа");
   await page.getByLabel("Категория",{exact:true}).selectOption("TEXTILE");
-  const textile=page.getByLabel("Тип текстиля",{exact:true});
-  assert.equal(await textile.locator("option").count(),16);
-  await textile.selectOption("CAPS");
+  await page.getByLabel("Тип текстиля",{exact:true}).selectOption("CAPS");
+  await page.getByLabel("Товар",{exact:true}).fill("Cap");
+  await page.getByRole("button",{name:"Продолжить"}).click();
+  await page.locator('input[type=file]').nth(0).setInputFiles({name:"first.png",mimeType:"image/png",buffer:Buffer.from("test1")});
+  await page.getByRole("button",{name:"A4",exact:true}).nth(0).click();
+  await page.getByLabel("Комментарий к изображению").nth(0).fill("First art");
+  await page.getByRole("button",{name:"Назад",exact:true}).click();
   await page.getByLabel("Категория",{exact:true}).selectOption("SUBLIMATION");
   const sublimation=page.getByLabel("Тип сублимации",{exact:true});
   assert.equal(await sublimation.locator("option").count(),18);
-  assert.equal(await sublimation.inputValue(),"");
   await sublimation.selectOption("MUGS");
   await page.getByLabel("Товар",{exact:true}).fill("White mug");
   await page.getByRole("button",{name:"Română",exact:true}).click();
   assert.equal(await page.getByLabel("Produs",{exact:true}).inputValue(),"White mug");
   await page.getByRole("button",{name:"Русский",exact:true}).click();
+  await page.getByRole("button",{name:"Продолжить"}).click();
+  assert.equal(await page.getByRole("button",{name:"A4",exact:true}).count(),0);
+  assert.equal(await page.getByLabel("Комментарий к изображению").nth(0).inputValue(),"First art");
+  await page.locator('input[type=file]').nth(1).setInputFiles({name:"second.psd",mimeType:"application/octet-stream",buffer:Buffer.from("test2")});
+  await page.getByRole("button",{name:"Продолжить"}).click();
+  await waitText("Укажите высоту изображения в мм");
+  await page.getByLabel("Высота изображения, мм").nth(0).fill("85");
+  await page.getByLabel("Высота изображения, мм").nth(1).fill("75");
+  await page.getByRole("button",{name:"Продолжить"}).click();
+  await waitText("Выберите позицию изображения на кружке");
+  await page.getByRole("button",{name:"Напротив ручки",exact:true}).nth(0).click();
+  await page.getByRole("button",{name:"За ручкой",exact:true}).nth(1).click();
+  await page.getByLabel("Комментарий к изображению").nth(1).fill("Second art");
   await page.getByRole("button",{name:"Продолжить"}).click();
   await page.getByLabel("Номер телефона").fill("+37300000000");await page.getByLabel("Описание").fill("Новый тест");
   await page.getByRole("button",{name:"Продолжить"}).click();
@@ -113,6 +125,8 @@ try{
   await page.getByRole("button",{name:"Создать заказ",exact:true}).click();
   await page.getByRole("heading",{name:"Заказ № 12345"}).waitFor();
   assert.ok(createdMultipart);
+  await page.getByText("First art",{exact:false}).first().waitFor();
+  await page.getByText("Second art",{exact:false}).first().waitFor();
   await page.getByRole("navigation").getByRole("button",{name:"Найти",exact:true}).click();
   await page.getByLabel("ID заказа").fill("12345");
   await page.locator("main").getByRole("button",{name:"Найти",exact:true}).click();
@@ -121,5 +135,5 @@ try{
   await page.getByRole("button",{name:"Удалить",exact:true}).click();
   await waitText("Заказ удалён");assert.ok(!orders.some(o=>o.orderId===12345));
   assert.equal(errors.length,0,errors.join("\n"));
-  console.log("PASS: login, list/filter, status, edit, download, multi-file multipart/custom size, search, delete, mobile width.");
+  console.log("PASS: login, list/filter, status, edit, download, multi-file multipart, category switch, sublimation height, positioning and comment, search, delete, mobile width.");
 }finally{await browser.close();}
