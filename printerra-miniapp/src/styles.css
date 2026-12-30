@@ -83,3 +83,17 @@
   .language-switch button{min-width:32px;padding:0 5px}
   .filters .pill{white-space:normal;overflow-wrap:anywhere}
 }
+
+/* Five-step form and independent payment badge. */
+.steps{grid-template-columns:repeat(5,minmax(0,1fr))}
+.step small{max-width:100%;overflow-wrap:anywhere}
+.product-fields{min-width:0}
+.card-product{display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:6px;font-size:12px;color:var(--muted)}
+.card-product>span:first-child{flex:1;min-width:0;overflow-wrap:anywhere}
+.product-name{font-size:14px;overflow-wrap:anywhere}
+.payment-badge{white-space:normal;max-width:100%;width:fit-content}
+.payment-paid{background:#e1f2e8;color:#26724c}
+.payment-unpaid{background:#fff0de;color:#94530b}
+.payment-unspecified{background:var(--bg);color:var(--muted);border:1px solid var(--line)}
+:root[data-theme=dark] .payment-paid{background:#234238;color:#a0e4c3}
+:root[data-theme=dark] .payment-unpaid{background:#473421;color:#ffcb8e}

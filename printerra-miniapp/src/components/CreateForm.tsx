@@ -3,6 +3,9 @@ import type { Create, Format, Mode, Order, Pickup, Size } from "../api/types";
 import { modeNames, pickupNames } from "../api/types";
 import { createOrder, errorMessage } from "../api/client";
 import Icon from "./Icon";
+import ProductFields from "./ProductFields";
+import PaymentField from "./PaymentField";
+import {emptyProduct,productMetadata,categoryNames,productLabel,paymentNames,type PaymentChoice} from "../api/productCatalog";
 import {useI18n} from "../i18n/LanguageProvider";
 type FileSlot = { file: File | null; format: Format | ""; width: string; height: string };
 const emptySlot = ():FileSlot => ({file:null,format:"",width:"",height:""});
@@ -12,6 +15,7 @@ export default function CreateForm({token,onCreated,onDirty,onBusy,onFailure}:{t
   const {t,error:localizedError,bytes}=useI18n();
   const [step,setStep]=useState(0), [id,setId]=useState(""), [mode,setMode]=useState<Mode>("SINGLE_IMAGE");
   const [count,setCount]=useState("2"), [slots,setSlots]=useState<FileSlot[]>([emptySlot()]);
+  const [product,setProduct]=useState(emptyProduct),[payment,setPayment]=useState<PaymentChoice|"">("");
   const [phone,setPhone]=useState(""), [pickup,setPickup]=useState<Pickup>("IZMAIL"), [description,setDescription]=useState("");
   const [error,setError]=useState(""), [busy,setBusy]=useState(false);
   const countNum=mode==="MULTIPLE_IMAGES"?Number(count):1;
@@ -32,6 +36,10 @@ export default function CreateForm({token,onCreated,onDirty,onBusy,onFailure}:{t
       setSlots(old=>Array.from({length:countNum},(_,i)=>old[i]||emptySlot()));
     } else if(step===1 && !validateFiles()) return;
     else if(step===2) {
+      try{productMetadata(product);}catch(e){setError(errorMessage(e));return;}
+    }
+    else if(step===3) {
+      if(!payment){setError("Выберите статус оплаты");return;}
       const p=phone.replace(/[ ()-]/g,"");
       if(!/^\+?\d{7,15}$/.test(p)||!description.trim()||[...description.trim()].length>4000){setError("Укажите корректный телефон и описание (до 4000 символов).");return;}
     }
@@ -40,14 +48,18 @@ export default function CreateForm({token,onCreated,onDirty,onBusy,onFailure}:{t
   async function submit(){
     if(busy||!validateFiles())return;
     const sizes:Size[]=mode==="OTHER"?[]:slots.map(s=>s.format==="CUSTOM"?{format:s.format,widthMm:Number(s.width),heightMm:Number(s.height)}:{format:s.format as Format});
-    const metadata:Create={orderId:Number(id),phone,pickupPoint:pickup,description:description.trim(),uploadMode:mode,fileCount:countNum,sizes};
+    if(!payment){setError("Выберите статус оплаты");return;}
+    let metadata:Create;
+    try{metadata={orderId:Number(id),phone,pickupPoint:pickup,description:description.trim(),uploadMode:mode,fileCount:countNum,sizes,
+      ...productMetadata(product),paymentStatus:payment};}
+    catch(e){setError(errorMessage(e));return;}
     setBusy(true);onBusy(true);setError("");
     try { const o=await createOrder(token,metadata,slots.map(s=>s.file!));onDirty(false);onCreated(o); }
     catch(e){if(!onFailure(e))setError(errorMessage(e));} finally{setBusy(false);onBusy(false);}
   }
   return <div className="screen">
     <h1>{t("Новый заказ")}</h1>
-    <div className="steps" aria-label={t("Шаг {current} из {total}",{current:step+1,total:4})}>{["Заказ","Файлы","Контакты","Проверка"].map((label,i)=><div className={i<=step?"step active":"step"} key={label}><span>{i<step?<Icon name="check"/>:i+1}</span><small>{t(label)}</small></div>)}</div>
+    <div className="steps" aria-label={t("Шаг {current} из {total}",{current:step+1,total:5})}>{["Заказ","Файлы","Категория","Контакты","Проверка"].map((label,i)=><div className={i<=step?"step active":"step"} key={label}><span>{i<step?<Icon name="check"/>:i+1}</span><small>{t(label)}</small></div>)}</div>
     {step===0&&<section className="panel stack">
       <h2>{t("Данные заказа")}</h2>
       <label>{t("ID заказа")}<input value={id} onChange={e=>setId(e.target.value)} inputMode="numeric" maxLength={5} placeholder="12345"/></label>
@@ -66,17 +78,25 @@ export default function CreateForm({token,onCreated,onDirty,onBusy,onFailure}:{t
       </div>)}
     </section>}
     {step===2&&<section className="panel stack">
+      <h2>{t("Категория заказа")}</h2>
+      <ProductFields value={product} onChange={next=>{setProduct(next);setError("");}}/>
+    </section>}
+    {step===3&&<section className="panel stack">
       <h2>{t("Контакт и выдача")}</h2>
       <label>{t("Номер телефона")}<input type="tel" value={phone} onChange={e=>setPhone(e.target.value)} placeholder="+373..."/></label>
       <fieldset><legend>{t("Пункт выдачи")}</legend>{(Object.keys(pickupNames) as Pickup[]).map(p=><label key={p} className={"choice "+(pickup===p?"chosen":"")}><input type="radio" name="pickup" checked={pickup===p} onChange={()=>setPickup(p)}/><span>{t(pickupNames[p])}</span></label>)}</fieldset>
+      <PaymentField value={payment} onChange={next=>{setPayment(next);setError("");}}/>
       <label>{t("Описание")}<textarea rows={4} maxLength={4000} value={description} onChange={e=>setDescription(e.target.value)} placeholder={t("Цвет ткани, расположение принта, тираж…")}/></label>
     </section>}
-    {step===3&&<section className="panel stack"><h2>{t("Проверьте заказ № {id}",{id})}</h2>
-      <dl className="facts"><dt>{t("Режим")}</dt><dd>{t(modeNames[mode])}</dd><dt>{t("Телефон")}</dt><dd>{phone}</dd><dt>{t("Выдача")}</dt><dd>{t(pickupNames[pickup])}</dd><dt>{t("Описание")}</dt><dd>{description}</dd></dl>
+    {step===4&&<section className="panel stack"><h2>{t("Проверьте заказ № {id}",{id})}</h2>
+      <dl className="facts"><dt>{t("Категория")}</dt><dd>{t(categoryNames[product.category||"UNSPECIFIED"])}</dd>
+        <dt>{t("Тип товара")}</dt><dd>{t(productLabel(product.productType||"UNSPECIFIED"))}</dd>
+        <dt>{t("Товар")}</dt><dd>{product.productName.trim()}</dd>
+        <dt>{t("Статус оплаты")}</dt><dd>{t(paymentNames[payment||"UNSPECIFIED"])}</dd><dt>{t("Режим")}</dt><dd>{t(modeNames[mode])}</dd><dt>{t("Телефон")}</dt><dd>{phone}</dd><dt>{t("Выдача")}</dt><dd>{t(pickupNames[pickup])}</dd><dt>{t("Описание")}</dt><dd>{description}</dd></dl>
       <div className="files-list">{slots.map((s,i)=><div className="summary-file" key={i}><Icon name="file"/><div><strong>{s.file?.name}</strong><small>{mode==="OTHER"?t("Без размера"):s.format==="CUSTOM"?s.width+" × "+s.height+" "+t("мм"):s.format}</small></div></div>)}</div>
       <p className="muted">{t("После создания исполнитель или администратор получит уведомление в Telegram.")}</p></section>}
     {error&&<p className="error" role="alert">{localizedError(error)}</p>}
     <div className="form-actions">{step>0&&<button className="secondary" disabled={busy} onClick={()=>{setStep(step-1);setError("");}}><Icon name="back"/>{t("Назад")}</button>}
-      {step<3?<button className="primary" onClick={next}>{t("Продолжить")}<Icon name="next"/></button>:<button className="primary" disabled={busy} onClick={submit}>{t(busy?"Отправка…":"Создать заказ")}<Icon name="check"/></button>}</div>
+      {step<4?<button className="primary" onClick={next}>{t("Продолжить")}<Icon name="next"/></button>:<button className="primary" disabled={busy} onClick={submit}>{t(busy?"Отправка…":"Создать заказ")}<Icon name="check"/></button>}</div>
   </div>
 }

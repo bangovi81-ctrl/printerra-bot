@@ -1,7 +1,10 @@
 package com.dtf.bot.printerra.orders.mapper;
 
-import com.dtf.bot.printerra.orders.dto.*;
-import com.dtf.bot.printerra.orders.model.*;
+
+import com.dtf.bot.printerra.orders.dto.OrderFileResponse;
+import com.dtf.bot.printerra.orders.dto.OrderResponse;
+import com.dtf.bot.printerra.orders.model.Order;
+import com.dtf.bot.printerra.orders.model.OrderAggregate;
 
 public class OrderMapper {
     private final PrintSizeMapper sizes;
@@ -13,6 +16,6 @@ public class OrderMapper {
                 "/api/v1/orders/" + o.orderId() + "/files/" + f.fileId())).toList();
         return new OrderResponse(o.orderId(), o.phone(), o.pickupPoint(), o.description(), o.status(),
                 o.uploadMode(), o.fileCount(), o.creatorTelegramId(), o.executorTelegramId(),
-                o.createdAt(), o.updatedAt(), files);
+                o.createdAt(), o.updatedAt(), files, o.category(), o.productType(), o.productName(), o.paymentStatus());
     }
 }

@@ -1,9 +1,15 @@
 package com.dtf.bot.printerra.orders.validation;
-import com.dtf.bot.printerra.orders.dto.*;
-import com.dtf.bot.printerra.orders.enums.*;
+
+import com.dtf.bot.printerra.orders.dto.CreateOrderRequest;
+import com.dtf.bot.printerra.orders.dto.SizeRequest;
+import com.dtf.bot.printerra.orders.enums.OrderCategory;
+import com.dtf.bot.printerra.orders.enums.PaymentStatus;
+import com.dtf.bot.printerra.orders.enums.ProductType;
+import com.dtf.bot.printerra.orders.enums.UploadMode;
 import com.dtf.bot.printerra.orders.exception.InvalidOrderException;
 import com.dtf.bot.printerra.orders.mapper.PrintSizeMapper;
 import com.dtf.bot.printerra.orders.model.UploadPart;
+
 import java.util.ArrayList;
 import java.util.List;
 
@@ -23,6 +29,8 @@ public class OrderValidator {
         if (r == null || r.orderId() == null || r.pickupPoint() == null || r.uploadMode() == null
                 || r.fileCount() == null || files == null) throw invalid("Заполните все поля заказа");
         validateId(r.orderId()); normalizePhone(r.phone()); normalizeDescription(r.description());
+        validateProduct(r.category(), r.productType(), r.productName());
+        validatePayment(r.paymentStatus());
         int n = r.fileCount();
         if (n != files.size() || n < 1 || n > maxFiles) throw invalid("Количество файлов не совпадает с формой или превышен лимит");
         if (r.uploadMode() == UploadMode.MULTIPLE_IMAGES ? n < 2 : n != 1)
@@ -41,6 +49,23 @@ public class OrderValidator {
         List<String> encoded = new ArrayList<>();
         for (SizeRequest size : r.sizes()) encoded.add(sizes.encode(size));
         return List.copyOf(encoded);
+    }
+    /** New and changed product details must identify a concrete category and its matching subtype. */
+    public void validateProduct(OrderCategory category, ProductType type, String name) {
+        if (category == null || category == OrderCategory.UNSPECIFIED)
+            throw invalid("Выберите категорию заказа");
+        if (type == null || type == ProductType.UNSPECIFIED || type.category() != category)
+            throw invalid("Выберите тип товара, соответствующий категории");
+        normalizeProductName(name);
+    }
+    public String normalizeProductName(String name) {
+        if (name == null || name.isBlank() || name.codePointCount(0, name.length()) > 255 || name.indexOf(0) >= 0)
+            throw invalid("Укажите название товара (до 255 символов)");
+        return name.strip();
+    }
+    public void validatePayment(PaymentStatus status) {
+        if (status == null || status == PaymentStatus.UNSPECIFIED)
+            throw invalid("Выберите статус оплаты");
     }
     public String normalizePhone(String phone) {
         if (phone == null || phone.length() > 40 || !phone.matches("[+]?[0-9 ()-]+"))

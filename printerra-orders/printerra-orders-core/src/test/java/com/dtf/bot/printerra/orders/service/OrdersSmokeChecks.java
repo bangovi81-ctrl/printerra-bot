@@ -48,29 +48,58 @@ public final class OrdersSmokeChecks {
         var internal=new InternalOrderService(db,auth,policy,validator,CLOCK);
         var upload=new UploadPart("../design.cdr",3,()->new ByteArrayInputStream(new byte[]{1,2,3}));
         SizeRequest a3=new SizeRequest(ImageSize.A3,null,null);
-        var request=new CreateOrderRequest(12345,"+373 69123456",PickupPoint.IZMAIL,"DTF",UploadMode.SINGLE_IMAGE,1,List.of(a3));
+        var request=new CreateOrderRequest(12345,"+373 69123456",PickupPoint.IZMAIL,"DTF",UploadMode.SINGLE_IMAGE,1,List.of(a3), OrderCategory.TEXTILE, ProductType.MENS_T_SHIRTS, "DTF shirt", PaymentStatus.UNPAID);
         var created=service.create(CREATOR,request,List.of(upload));
         check(created.status()==OrderStatus.OPEN&&created.files().size()==1&&created.executorTelegramId()==202,"Created OPEN assigned");
         check(created.files().getFirst().originalName().equals("design.cdr"),"Safe filename");
+        check(created.category()==OrderCategory.TEXTILE && created.productType()==ProductType.MENS_T_SHIRTS
+                && created.productName().equals("DTF shirt") && created.paymentStatus()==PaymentStatus.UNPAID,
+                "Product and payment in created response");
+        check(Arrays.stream(ProductType.values()).filter(x->x.category()==OrderCategory.TEXTILE).count()==15
+                && Arrays.stream(ProductType.values()).filter(x->x.category()==OrderCategory.SUBLIMATION).count()==17,
+                "All category options");
+        int writes=storage.blobs.size();
+        expect(InvalidOrderException.class,()->service.create(CREATOR,new CreateOrderRequest(
+                12399,"12345678",PickupPoint.IZMAIL,"DTF",UploadMode.OTHER,1,null,
+                OrderCategory.TEXTILE,ProductType.MUGS,"Wrong category",PaymentStatus.PAID),List.of(upload)));
+        expect(InvalidOrderException.class,()->service.create(CREATOR,new CreateOrderRequest(
+                12399,"12345678",PickupPoint.IZMAIL,"DTF",UploadMode.OTHER,1,null,
+                OrderCategory.SUBLIMATION,ProductType.MUGS," ",PaymentStatus.PAID),List.of(upload)));
+        expect(InvalidOrderException.class,()->service.create(CREATOR,new CreateOrderRequest(
+                12399,"12345678",PickupPoint.IZMAIL,"DTF",UploadMode.OTHER,1,null,
+                OrderCategory.SUBLIMATION,ProductType.MUGS,"Mug",null),List.of(upload)));
+        expect(InvalidOrderException.class,()->service.create(CREATOR,new CreateOrderRequest(
+                12399,"12345678",PickupPoint.IZMAIL,"DTF",UploadMode.OTHER,1,null,
+                OrderCategory.UNSPECIFIED,ProductType.UNSPECIFIED,"Mug",PaymentStatus.PAID),List.of(upload)));
+        check(storage.blobs.size()==writes,"Validation precedes storage");
+        expect(AccessDeniedException.class,()->service.edit(OTHER,12345,new EditOrderRequest(null,null,null,null,null,null,PaymentStatus.PAID)));
+        expect(InvalidOrderException.class,()->service.edit(CREATOR,12345,new EditOrderRequest(null,null,null,null,null,null,PaymentStatus.UNSPECIFIED)));
+        expect(InvalidOrderException.class,()->service.edit(CREATOR,12345,new EditOrderRequest(null,null,null,OrderCategory.SUBLIMATION,null,null,null)));
+        var paid=service.edit(CREATOR,12345,new EditOrderRequest(null,null,null,OrderCategory.SUBLIMATION,ProductType.MUGS," White mug ",PaymentStatus.PAID));
+        check(paid.status()==OrderStatus.OPEN && paid.paymentStatus()==PaymentStatus.PAID
+                && paid.category()==OrderCategory.SUBLIMATION && paid.productType()==ProductType.MUGS
+                && paid.productName().equals("White mug"),"Update product and payment independently of production");
+        check(service.list(CREATOR,null,0).orders().getFirst().paymentStatus()==PaymentStatus.PAID,"Payment appears in list");
+
         check(created.files().getFirst().size().widthMm()==297,"A3 dimensions");
         check(db.events.size()==1&&db.events.getFirst().recipientTelegramId()==202,"Transactional event contract");
         UUID creationId=db.events.getFirst().eventId();
         expect(OrderAlreadyExistsException.class,()->service.create(CREATOR,request,List.of(upload)));
         expect(InvalidOrderException.class,()->service.create(CREATOR,
-                new CreateOrderRequest(12346,"123",PickupPoint.IZMAIL,"DTF",UploadMode.SINGLE_IMAGE,1,List.of(a3)),List.of(upload)));
+                new CreateOrderRequest(12346,"123",PickupPoint.IZMAIL,"DTF",UploadMode.SINGLE_IMAGE,1,List.of(a3), OrderCategory.TEXTILE, ProductType.MENS_T_SHIRTS, "DTF shirt", PaymentStatus.UNPAID),List.of(upload)));
         expect(InvalidOrderException.class,()->service.create(CREATOR,
-                new CreateOrderRequest(12346,"12345678",PickupPoint.IZMAIL,"DTF",UploadMode.MULTIPLE_IMAGES,2,List.of(a3)),List.of(upload,upload)));
+                new CreateOrderRequest(12346,"12345678",PickupPoint.IZMAIL,"DTF",UploadMode.MULTIPLE_IMAGES,2,List.of(a3), OrderCategory.TEXTILE, ProductType.MENS_T_SHIRTS, "DTF shirt", PaymentStatus.UNPAID),List.of(upload,upload)));
         expect(InvalidOrderException.class,()->service.create(CREATOR,
-                new CreateOrderRequest(12346,"12345678",PickupPoint.IZMAIL,"DTF",UploadMode.SINGLE_IMAGE,1,List.of(new SizeRequest(ImageSize.CUSTOM,0,20))),List.of(upload)));
+                new CreateOrderRequest(12346,"12345678",PickupPoint.IZMAIL,"DTF",UploadMode.SINGLE_IMAGE,1,List.of(new SizeRequest(ImageSize.CUSTOM,0,20)), OrderCategory.TEXTILE, ProductType.MENS_T_SHIRTS, "DTF shirt", PaymentStatus.UNPAID),List.of(upload)));
         var multi=service.create(CREATOR,new CreateOrderRequest(12346,"12345678",PickupPoint.MUNCESTI,
-                "Multi",UploadMode.MULTIPLE_IMAGES,2,List.of(a3,new SizeRequest(ImageSize.CUSTOM,120,300))),List.of(upload,upload));
+                "Multi",UploadMode.MULTIPLE_IMAGES,2,List.of(a3,new SizeRequest(ImageSize.CUSTOM,120,300)), OrderCategory.TEXTILE, ProductType.MENS_T_SHIRTS, "DTF shirt", PaymentStatus.UNPAID),List.of(upload,upload));
         check(multi.files().size()==2&&multi.files().get(1).size().heightMm()==300,"Multi/custom");
         var other=service.create(CREATOR,new CreateOrderRequest(12347,"12345678",PickupPoint.MUNCESTI,
-                "Other",UploadMode.OTHER,1,null),List.of(upload));
+                "Other",UploadMode.OTHER,1,null, OrderCategory.TEXTILE, ProductType.MENS_T_SHIRTS, "DTF shirt", PaymentStatus.UNPAID),List.of(upload));
         check(other.files().getFirst().size().format()==ImageSize.NOT_APPLICABLE,"Other uses explicit size");
         check(service.get(OTHER,12345).orderId()==12345,"Staff can read shared queue");
-        expect(AccessDeniedException.class,()->service.edit(OTHER,12345,new EditOrderRequest(null,null,"Forbidden")));
-        check(service.edit(CREATOR,12345,new EditOrderRequest(null,PickupPoint.MUNCESTI,"New details")).pickupPoint()==PickupPoint.MUNCESTI,"Creator can edit");
+        expect(AccessDeniedException.class,()->service.edit(OTHER,12345,new EditOrderRequest(null,null,"Forbidden", null, null, null, null)));
+        check(service.edit(CREATOR,12345,new EditOrderRequest(null,PickupPoint.MUNCESTI,"New details", null, null, null, null)).pickupPoint()==PickupPoint.MUNCESTI,"Creator can edit");
         expect(AccessDeniedException.class,()->service.changeStatus(CREATOR,12345,new StatusRequest(OrderStatus.CLOSED)));
         expect(AccessDeniedException.class,()->internal.start(12345,new StartOrderRequest(creationId,303L)));
         expect(OrderConflictException.class,()->internal.start(12345,new StartOrderRequest(UUID.randomUUID(),202L)));
@@ -84,9 +113,16 @@ public final class OrdersSmokeChecks {
         check(db.events.size()==eventCount+1,"No duplicate close event");
         expect(OrderConflictException.class,()->internal.start(12345,new StartOrderRequest(creationId,202L)));
         service.changeStatus(EXECUTOR,12345,new StatusRequest(OrderStatus.OPEN));
+        var preserved=service.get(CREATOR,12345);
+        check(preserved.paymentStatus()==PaymentStatus.PAID && preserved.productType()==ProductType.MUGS
+                && preserved.productName().equals("White mug"),"Production transitions preserve payment and product");
+        var unpaid=service.edit(EXECUTOR,12345,new EditOrderRequest(null,null,null,null,null,null,PaymentStatus.UNPAID));
+        check(unpaid.status()==OrderStatus.OPEN && unpaid.paymentStatus()==PaymentStatus.UNPAID
+                && unpaid.productName().equals("White mug"),"Payment-only edit");
+
         expect(OrderConflictException.class,()->internal.start(12345,new StartOrderRequest(creationId,202L)));
         for(int i=12348;i<=12358;i++)service.create(CREATOR,
-                new CreateOrderRequest(i,"12345678",PickupPoint.IZMAIL,"Other",UploadMode.OTHER,1,null),List.of(upload));
+                new CreateOrderRequest(i,"12345678",PickupPoint.IZMAIL,"Other",UploadMode.OTHER,1,null, OrderCategory.TEXTILE, ProductType.MENS_T_SHIRTS, "DTF shirt", PaymentStatus.UNPAID),List.of(upload));
         var page=service.list(CREATOR,OrderStatus.OPEN,0);
         check(page.orders().size()==10&&page.hasNext()&&page.totalElements()==14,"10 per page");
         check(service.list(CREATOR,OrderStatus.OPEN,1).orders().size()==4,"Next page");
@@ -132,7 +168,7 @@ public final class OrdersSmokeChecks {
         check(adminDb.events.getLast().type()==EventType.ORDER_CLOSED&&adminDb.events.getLast().recipientTelegramId()==808L,"Admin closes; creator notified");
         // A staff user may create an order even before the permitted administrator's first login.
         optional.create(CREATOR,new CreateOrderRequest(12346,"12345678",PickupPoint.IZMAIL,"No executor",
-                UploadMode.OTHER,1,null),List.of(upload));
+                UploadMode.OTHER,1,null, OrderCategory.TEXTILE, ProductType.MENS_T_SHIRTS, "DTF shirt", PaymentStatus.UNPAID),List.of(upload));
         check(adminDb.events.getLast().recipientTelegramId()==808L,"Fallback recipient does not require an existing profile");
     }
     static class FakeRepo implements OrderRepositoryPort {

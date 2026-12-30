@@ -1,7 +1,8 @@
 package com.dtf.bot.printerra.orders.repository;
 
 import com.dtf.bot.printerra.orders.enums.*;
-import com.dtf.bot.printerra.orders.exception.*;
+import com.dtf.bot.printerra.orders.exception.OrderAlreadyExistsException;
+import com.dtf.bot.printerra.orders.exception.OrderConflictException;
 import com.dtf.bot.printerra.orders.model.*;
 import com.dtf.bot.printerra.orders.spi.OrderRepositoryPort;
 import org.springframework.jdbc.core.RowMapper;
@@ -9,10 +10,16 @@ import org.springframework.jdbc.core.namedparam.NamedParameterJdbcTemplate;
 import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.TransactionDefinition;
 import org.springframework.transaction.support.TransactionTemplate;
-import java.time.*;
+
 import java.sql.ResultSet;
 import java.sql.SQLException;
-import java.util.*;
+import java.time.Instant;
+import java.time.OffsetDateTime;
+import java.time.ZoneOffset;
+import java.util.HashMap;
+import java.util.Map;
+import java.util.Optional;
+import java.util.UUID;
 
 public class JdbcOrderRepositoryAdapter implements OrderRepositoryPort {
     private final NamedParameterJdbcTemplate jdbc;
@@ -31,7 +38,9 @@ public class JdbcOrderRepositoryAdapter implements OrderRepositoryPort {
             PickupPoint.valueOf(rs.getString("pickup_point")), rs.getString("description"),
             OrderStatus.valueOf(rs.getString("status")), UploadMode.valueOf(rs.getString("upload_mode")),
             rs.getInt("file_count"), rs.getLong("version"), rs.getBoolean("callback_started"),
-            instant(rs,"created_at"), instant(rs,"updated_at"));
+            instant(rs,"created_at"), instant(rs,"updated_at"),
+            OrderCategory.valueOf(rs.getString("category")), ProductType.valueOf(rs.getString("product_type")),
+            rs.getString("product_name"), PaymentStatus.valueOf(rs.getString("payment_status")));
     private static final RowMapper<OrderFile> FILE = (rs,n) -> new OrderFile(
             rs.getObject("file_id", UUID.class), rs.getInt("order_id"), rs.getInt("file_index"),
             rs.getString("storage_path"), rs.getString("original_name"),
@@ -43,9 +52,11 @@ public class JdbcOrderRepositoryAdapter implements OrderRepositoryPort {
             int inserted = jdbc.update("""
                 INSERT INTO orders (order_id, creation_event_id, creator_user_id, creator_telegram_id,
                   executor_telegram_id, phone, pickup_point, description, status, upload_mode,
-                  file_count, version, callback_started, created_at, updated_at)
+                  file_count, version, callback_started, created_at, updated_at,
+                  category, product_type, product_name, payment_status)
                 VALUES (:id,:creation,:creator,:creatorTg,:executor,:phone,:pickup,:description,
-                  :status,:mode,:count,:version,:started,:created,:updated)
+                  :status,:mode,:count,:version,:started,:created,:updated,
+                  :category,:productType,:productName,:paymentStatus)
                 ON CONFLICT (order_id) DO NOTHING
                 """, parameters(order));
             if (inserted != 1) throw new OrderAlreadyExistsException("Заказ уже существует");
@@ -85,7 +96,8 @@ public class JdbcOrderRepositoryAdapter implements OrderRepositoryPort {
             p.put("expectedVersion",expected.order().version());
             int changed=jdbc.update("""
                 UPDATE orders SET phone=:phone, pickup_point=:pickup, description=:description,
-                    status=:status, version=:version, callback_started=:started, updated_at=:updated
+                    status=:status, version=:version, callback_started=:started, updated_at=:updated,
+                    category=:category, product_type=:productType, product_name=:productName, payment_status=:paymentStatus
                 WHERE order_id=:id AND creation_event_id=:creation AND version=:expectedVersion
                 """,p);
             if (changed != 1) throw new OrderConflictException("Заказ изменился. Обновите данные.");
@@ -122,6 +134,8 @@ public class JdbcOrderRepositoryAdapter implements OrderRepositoryPort {
         p.put("pickup",o.pickupPoint().name());p.put("description",o.description());p.put("status",o.status().name());
         p.put("mode",o.uploadMode().name());p.put("count",o.fileCount());p.put("version",o.version());
         p.put("started",o.callbackStarted());p.put("created",timestamp(o.createdAt()));p.put("updated",timestamp(o.updatedAt()));
+        p.put("category",o.category().name());p.put("productType",o.productType().name());
+        p.put("productName",o.productName());p.put("paymentStatus",o.paymentStatus().name());
         return p;
     }
     private static Instant instant(ResultSet rs,String field)throws SQLException{

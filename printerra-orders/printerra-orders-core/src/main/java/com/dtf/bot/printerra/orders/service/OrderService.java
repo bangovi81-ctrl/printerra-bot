@@ -27,13 +27,19 @@ public class OrderService implements OrdersApi {
     private final OrderValidator validator;
     private final OrderMapper mapper;
     private final Clock clock;
+
     public OrderService(OrderRepositoryPort repository, FileStoragePort storage, RegistrationPort registration,
                         OrderAccessPolicy policy,
                         OrderValidator validator, OrderMapper mapper, Clock clock) {
-        this.repository = repository; this.storage = storage; this.registration = registration;
-        this.policy = policy; this.validator = validator;
-        this.mapper = mapper; this.clock = clock;
+        this.repository = repository;
+        this.storage = storage;
+        this.registration = registration;
+        this.policy = policy;
+        this.validator = validator;
+        this.mapper = mapper;
+        this.clock = clock;
     }
+
     @Override
     public OrderResponse create(Actor actor, CreateOrderRequest request, List<UploadPart> parts) {
         policy.requireEmployee(actor);
@@ -68,7 +74,8 @@ public class OrderService implements OrdersApi {
         Order order = new Order(orderId, eventId, actor.userId(), actor.telegramId(), executorId,
                 validator.normalizePhone(request.phone()), request.pickupPoint(),
                 validator.normalizeDescription(request.description()), OrderStatus.OPEN, request.uploadMode(),
-                files.size(), 0, false, now, now);
+                files.size(), 0, false, now, now,
+                request.category(), request.productType(), validator.normalizeProductName(request.productName()), request.paymentStatus());
         try {
             return mapper.toResponse(repository.create(new OrderAggregate(order, files),
                     new OrderEvent(eventId, orderId, EventType.ORDER_CREATED, executorId)));
@@ -78,10 +85,15 @@ public class OrderService implements OrdersApi {
         }
         // On unknown commit/network failure retain files rather than delete potentially committed data.
     }
-    @Override public OrderResponse get(Actor actor, int id) {
-        policy.requireEmployee(actor); return mapper.toResponse(find(id));
+
+    @Override
+    public OrderResponse get(Actor actor, int id) {
+        policy.requireEmployee(actor);
+        return mapper.toResponse(find(id));
     }
-    @Override public OrderPageResponse list(Actor actor, OrderStatus status, int page) {
+
+    @Override
+    public OrderPageResponse list(Actor actor, OrderStatus status, int page) {
         policy.requireEmployee(actor);
         if (page < 0 || page > 100000) throw new InvalidOrderException("Некорректная страница");
         var result = repository.list(status, page * PAGE_SIZE, PAGE_SIZE);
@@ -89,49 +101,80 @@ public class OrderService implements OrdersApi {
         return new OrderPageResponse(result.orders().stream().map(mapper::toResponse).toList(),
                 page, PAGE_SIZE, result.total(), totalPages, page > 0, (long) page + 1 < totalPages);
     }
-    @Override public OrderResponse edit(Actor actor, int id, EditOrderRequest request) {
-        var original = find(id); var o = original.order(); policy.requireEditor(actor, o);
-        if (request == null || (request.phone() == null && request.pickupPoint() == null && request.description() == null))
+
+    @Override
+    public OrderResponse edit(Actor actor, int id, EditOrderRequest request) {
+        var original = find(id);
+        var o = original.order();
+        policy.requireEditor(actor, o);
+        if (request == null || (request.phone() == null && request.pickupPoint() == null && request.description() == null
+                && request.category() == null && request.productType() == null && request.productName() == null && request.paymentStatus() == null))
             throw new InvalidOrderException("Укажите поле для редактирования");
+        var category = request.category() == null ? o.category() : request.category();
+        var productType = request.productType() == null ? o.productType() : request.productType();
+        var productName = request.productName() == null ? o.productName() : request.productName();
+        var paymentStatus = request.paymentStatus() == null ? o.paymentStatus() : request.paymentStatus();
+        if (request.category() != null || request.productType() != null || request.productName() != null) {
+            validator.validateProduct(category, productType, productName);
+            productName = validator.normalizeProductName(productName);
+        }
+        if (request.paymentStatus() != null) validator.validatePayment(paymentStatus);
         Order updated = new Order(o.orderId(), o.creationEventId(), o.creatorUserId(), o.creatorTelegramId(),
                 o.executorTelegramId(), request.phone() == null ? o.phone() : validator.normalizePhone(request.phone()),
                 request.pickupPoint() == null ? o.pickupPoint() : request.pickupPoint(),
                 request.description() == null ? o.description() : validator.normalizeDescription(request.description()),
-                o.status(), o.uploadMode(), o.fileCount(), o.version()+1, o.callbackStarted(), o.createdAt(), clock.instant());
+                o.status(), o.uploadMode(), o.fileCount(), o.version() + 1, o.callbackStarted(), o.createdAt(), clock.instant(),
+                category, productType, productName, paymentStatus);
         return mapper.toResponse(repository.update(original, updated, null));
     }
-    @Override public OrderResponse changeStatus(Actor actor, int id, StatusRequest request) {
-        var original = find(id); var o = original.order(); policy.requireExecutor(actor, o);
+
+    @Override
+    public OrderResponse changeStatus(Actor actor, int id, StatusRequest request) {
+        var original = find(id);
+        var o = original.order();
+        policy.requireExecutor(actor, o);
         if (request == null || request.status() == null) throw new InvalidOrderException("Укажите статус");
         if (o.status() == request.status()) return mapper.toResponse(original);
         var event = request.status() == OrderStatus.CLOSED
                 ? new OrderEvent(UUID.randomUUID(), id, EventType.ORDER_CLOSED, o.creatorTelegramId()) : null;
         return mapper.toResponse(repository.update(original, change(o, request.status(), o.callbackStarted(), clock), event));
     }
-    @Override public void delete(Actor actor, int id) {
-        var original = find(id); policy.requireEditor(actor, original.order());
+
+    @Override
+    public void delete(Actor actor, int id) {
+        var original = find(id);
+        policy.requireEditor(actor, original.order());
         repository.delete(original); // DB, then file cleanup. Failed cleanup leaves an orphan, not a broken order.
         cleanup(original.files());
     }
-    @Override public DownloadFile download(Actor actor, int id, UUID fileId) {
+
+    @Override
+    public DownloadFile download(Actor actor, int id, UUID fileId) {
         policy.requireEmployee(actor);
         var f = find(id).files().stream().filter(x -> x.fileId().equals(fileId)).findFirst()
                 .orElseThrow(() -> new FileNotFoundException("Файл не найден"));
         return new DownloadFile(f.originalName(), f.sizeBytes(), storage.open(f.storagePath(), f.sizeBytes()));
     }
+
     private OrderAggregate find(int id) {
         validator.validateId(id);
         return repository.findById(id).orElseThrow(() -> new OrderNotFoundException("Заказ не найден"));
     }
+
     private void cleanup(List<OrderFile> files) {
         for (var file : files) {
-            try { storage.delete(file.storagePath()); }
-            catch (RuntimeException ignored) { System.getLogger(OrderService.class.getName()).log(System.Logger.Level.WARNING, "Orphan file cleanup failed: " + file.fileId()); }
+            try {
+                storage.delete(file.storagePath());
+            } catch (RuntimeException ignored) {
+                System.getLogger(OrderService.class.getName()).log(System.Logger.Level.WARNING, "Orphan file cleanup failed: " + file.fileId());
+            }
         }
     }
+
     static Order change(Order o, OrderStatus status, boolean callbackStarted, Clock clock) {
         return new Order(o.orderId(), o.creationEventId(), o.creatorUserId(), o.creatorTelegramId(),
                 o.executorTelegramId(), o.phone(), o.pickupPoint(), o.description(), status, o.uploadMode(),
-                o.fileCount(), o.version()+1, callbackStarted, o.createdAt(), clock.instant());
+                o.fileCount(), o.version() + 1, callbackStarted, o.createdAt(), clock.instant(),
+                o.category(), o.productType(), o.productName(), o.paymentStatus());
     }
 }

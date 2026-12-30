@@ -10,7 +10,7 @@ const errors=[];
 page.on("pageerror",e=>errors.push(e.message));
 const user={userId:"00000000-0000-4000-8000-000000000001",telegramId:123456789,firstName:"Тест",lastName:null,username:"test",role:"EXECUTOR",active:true};
 const file={fileId:"00000000-0000-4000-8000-000000000002",fileIndex:0,originalName:"print.png",sizeBytes:200000,size:{format:"A4",widthMm:210,heightMm:297,displayName:"A4"},downloadUrl:"/api/v1/orders/54321/files/00000000-0000-4000-8000-000000000002"};
-const makeOrder=(id)=>({orderId:id,phone:"+37300000000",pickupPoint:"IZMAIL",description:"Тестовая печать на футболке",status:"OPEN",uploadMode:"SINGLE_IMAGE",fileCount:1,creatorTelegramId:user.telegramId,executorTelegramId:user.telegramId,createdAt:"2026-12-28T10:00:00Z",updatedAt:"2026-12-28T10:00:00Z",files:[file]});
+const makeOrder=(id)=>({orderId:id,category:"TEXTILE",productType:"MENS_T_SHIRTS",productName:"T-shirt",paymentStatus:"UNPAID",phone:"+37300000000",pickupPoint:"IZMAIL",description:"Тестовая печать на футболке",status:"OPEN",uploadMode:"SINGLE_IMAGE",fileCount:1,creatorTelegramId:user.telegramId,executorTelegramId:user.telegramId,createdAt:"2026-12-28T10:00:00Z",updatedAt:"2026-12-28T10:00:00Z",files:[file]});
 let orders=[makeOrder(54321)]; let createdMultipart="";let loginCount=0; let listQueries=[];
 await page.route("https://telegram.org/**",route=>route.fulfill({status:200,contentType:"application/javascript",body:""}));
 await page.route("**/api/v1/**",async route=>{
@@ -34,7 +34,11 @@ await page.route("**/api/v1/**",async route=>{
     assert.match(createdMultipart,/"uploadMode":"MULTIPLE_IMAGES"/);
     assert.match(createdMultipart,/"widthMm":200,"heightMm":300/);
     assert.equal((createdMultipart.match(/name="files"/g)||[]).length,2);
-    const next={...makeOrder(12345),uploadMode:"MULTIPLE_IMAGES",fileCount:2};orders.push(next);return send(next,201);
+    assert.match(createdMultipart,/"category":"SUBLIMATION"/);
+    assert.match(createdMultipart,/"productType":"MUGS"/);
+    assert.match(createdMultipart,/"productName":"White mug"/);
+    assert.match(createdMultipart,/"paymentStatus":"PAID"/);
+    const next={...makeOrder(12345),uploadMode:"MULTIPLE_IMAGES",fileCount:2,category:"SUBLIMATION",productType:"MUGS",productName:"White mug",paymentStatus:"PAID"};orders.push(next);return send(next,201);
   }
   const match=url.pathname.match(/^\/api\/v1\/orders\/(\d+)(.*)$/);
   if(!match)return send({detail:"Not found"},404);
@@ -66,8 +70,11 @@ try{
   await waitText("Изменения сохранены");
   await page.getByRole("button",{name:"Изменить",exact:true}).click();
   await page.getByLabel("Описание").fill("Исправленный заказ");
+  await page.getByLabel("Статус оплаты").selectOption("PAID");
   await page.getByRole("button",{name:"Сохранить",exact:true}).click();
   await waitText("Исправленный заказ");
+  await waitText("Оплачено");
+  assert.equal(orders[0].paymentStatus,"PAID");assert.equal(orders[0].status,"CLOSED");
   const downloadPromise=page.waitForEvent("download");
   await page.getByRole("button",{name:"Скачать print.png"}).click();await downloadPromise;
   if(process.env.SCREENSHOT_DIR){await page.evaluate(()=>scrollTo(0,0));await page.screenshot({path:process.env.SCREENSHOT_DIR+"/detail.png"});}
@@ -82,7 +89,26 @@ try{
   await page.getByLabel("Ширина, мм").fill("200");await page.getByLabel("Длина, мм").fill("300");
   if(process.env.SCREENSHOT_DIR){await page.evaluate(()=>scrollTo(0,0));await page.screenshot({path:process.env.SCREENSHOT_DIR+"/create.png"});}
   await page.getByRole("button",{name:"Продолжить"}).click();
+  await page.getByRole("button",{name:"Продолжить"}).click();
+  await waitText("Выберите категорию заказа");
+  await page.getByLabel("Категория",{exact:true}).selectOption("TEXTILE");
+  const textile=page.getByLabel("Тип текстиля",{exact:true});
+  assert.equal(await textile.locator("option").count(),16);
+  await textile.selectOption("CAPS");
+  await page.getByLabel("Категория",{exact:true}).selectOption("SUBLIMATION");
+  const sublimation=page.getByLabel("Тип сублимации",{exact:true});
+  assert.equal(await sublimation.locator("option").count(),18);
+  assert.equal(await sublimation.inputValue(),"");
+  await sublimation.selectOption("MUGS");
+  await page.getByLabel("Товар",{exact:true}).fill("White mug");
+  await page.getByRole("button",{name:"Română",exact:true}).click();
+  assert.equal(await page.getByLabel("Produs",{exact:true}).inputValue(),"White mug");
+  await page.getByRole("button",{name:"Русский",exact:true}).click();
+  await page.getByRole("button",{name:"Продолжить"}).click();
   await page.getByLabel("Номер телефона").fill("+37300000000");await page.getByLabel("Описание").fill("Новый тест");
+  await page.getByRole("button",{name:"Продолжить"}).click();
+  await page.getByRole("alert").filter({hasText:"Выберите статус оплаты"}).waitFor();
+  await page.getByLabel("Статус оплаты").selectOption("PAID");
   await page.getByRole("button",{name:"Продолжить"}).click();
   await page.getByRole("button",{name:"Создать заказ",exact:true}).click();
   await page.getByRole("heading",{name:"Заказ № 12345"}).waitFor();

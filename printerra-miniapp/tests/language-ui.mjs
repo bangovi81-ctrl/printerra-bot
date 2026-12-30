@@ -6,7 +6,7 @@ import {readFile} from "node:fs/promises";
 import {resolve} from "node:path";
 const browser=await chromium.launch({headless:true,...(process.env.CHROMIUM_PATH?{executablePath:process.env.CHROMIUM_PATH}:{})});
 const user={userId:"00000000-0000-4000-8000-000000000001",telegramId:101,firstName:"Alex",role:"ADMIN",active:true};
-const order={orderId:12345,phone:"+37300000000",pickupPoint:"MUNCESTI",description:"Текст клиента",status:"OPEN",uploadMode:"OTHER",fileCount:0,creatorTelegramId:101,executorTelegramId:101,createdAt:"2026-12-29T12:00:00Z",files:[]};
+const order={orderId:12345,category:"TEXTILE",productType:"MENS_T_SHIRTS",productName:"T-shirt",paymentStatus:"UNPAID",phone:"+37300000000",pickupPoint:"MUNCESTI",description:"Текст клиента",status:"OPEN",uploadMode:"OTHER",fileCount:0,creatorTelegramId:101,executorTelegramId:101,createdAt:"2026-12-29T12:00:00Z",files:[]};
 try{
   for(const width of [320,1000]){
     const ctx=await browser.newContext({viewport:{width,height:850}});

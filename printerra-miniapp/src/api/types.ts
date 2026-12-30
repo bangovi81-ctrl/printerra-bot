@@ -1,3 +1,4 @@
+import type {OrderCategory,ProductType,PaymentStatus,ProductMetadata,PaymentChoice} from "./productCatalog";
 export type Status = "OPEN" | "IN_PROGRESS" | "CLOSED";
 export type Filter = "ALL" | Status;
 export type Pickup = "IZMAIL" | "MUNCESTI";
@@ -12,10 +13,10 @@ export type AccessDirectory = {defaultExecutorId:string|null;users:AccessUser[]}
 export type User = { userId: string; telegramId: number; firstName: string; lastName: string | null; username: string | null; role: Role; active: boolean };
 export type Login = { accessToken: string; tokenType: string; expiresIn: number; user: User };
 export type OrderFile = { fileId: string; fileIndex: number; originalName: string; sizeBytes: number; size: PrintSize; downloadUrl: string };
-export type Order = { orderId: number; phone: string; pickupPoint: Pickup; description: string; status: Status; uploadMode: Mode; fileCount: number; creatorTelegramId: number; executorTelegramId: number; createdAt: string; updatedAt: string; files: OrderFile[] };
+export type Order = { orderId: number; phone: string; pickupPoint: Pickup; description: string; status: Status; uploadMode: Mode; fileCount: number; creatorTelegramId: number; executorTelegramId: number; createdAt: string; updatedAt: string; files: OrderFile[]; category:OrderCategory; productType:ProductType; productName:string; paymentStatus:PaymentStatus };
 export type Page = { orders: Order[]; page: number; size: number; totalElements: number; totalPages: number; hasPrevious: boolean; hasNext: boolean };
-export type Create = { orderId: number; phone: string; pickupPoint: Pickup; description: string; uploadMode: Mode; fileCount: number; sizes: Size[] };
-export type Edit = Partial<Pick<Order, "phone" | "pickupPoint" | "description">>;
+export type Create = { orderId: number; phone: string; pickupPoint: Pickup; description: string; uploadMode: Mode; fileCount: number; sizes: Size[] } & ProductMetadata & {paymentStatus:PaymentChoice};
+export type Edit = Partial<Pick<Order, "phone" | "pickupPoint" | "description"> & ProductMetadata & {paymentStatus:PaymentChoice}>;
 export const statusNames: Record<Status, string> = { OPEN: "Открыт", IN_PROGRESS: "В процессе", CLOSED: "Закрыт" };
 export const pickupNames: Record<Pickup, string> = { IZMAIL: "Измаил", MUNCESTI: "Мунчешты" };
 export const modeNames: Record<Mode, string> = { SINGLE_IMAGE: "Одно изображение", MULTIPLE_IMAGES: "Несколько изображений", OTHER: "Другой файл" };

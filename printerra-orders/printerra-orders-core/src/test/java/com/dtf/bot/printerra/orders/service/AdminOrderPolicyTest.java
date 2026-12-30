@@ -20,7 +20,7 @@ class AdminOrderPolicyTest {
     @Test void adminCanManageAnyOrderButOtherUsersCannot(){
         var creator=UUID.randomUUID();
         var order=new Order(12345,UUID.randomUUID(),creator,202L,303L,"12345678",PickupPoint.IZMAIL,
-                "DTF",OrderStatus.OPEN,UploadMode.SINGLE_IMAGE,1,0,false,Instant.now(),Instant.now());
+                "DTF",OrderStatus.OPEN,UploadMode.SINGLE_IMAGE,1,0,false,Instant.now(),Instant.now(), OrderCategory.TEXTILE, ProductType.MENS_T_SHIRTS, "DTF shirt", PaymentStatus.UNPAID);
         var admin=new Actor(UUID.randomUUID(),101L,UserRole.ADMIN);
         var employee=new Actor(UUID.randomUUID(),404L,UserRole.USER);
         var otherExecutor=new Actor(UUID.randomUUID(),505L,UserRole.EXECUTOR);
