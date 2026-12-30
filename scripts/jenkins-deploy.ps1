@@ -93,16 +93,40 @@ function Get-HttpStatus {
 function Test-Frontend {
     param([string]$BaseUrl)
 
-    $response = @(
-        & curl.exe `
-            --silent `
-            --max-time 15 `
-            --write-out '\n%{http_code}' `
-            "$BaseUrl/"
-    )
+    $previousPreference = $ErrorActionPreference
 
-    if ($LASTEXITCODE -ne 0 -or $response.Count -lt 2) {
+    try {
+        $ErrorActionPreference = 'Continue'
+
+        $response = @(
+            & curl.exe `
+                --silent `
+                --show-error `
+                --connect-timeout 10 `
+                --max-time 20 `
+                --write-out '\n%{http_code}' `
+                "$BaseUrl/" 2>&1
+        )
+
+        $exitCode = $LASTEXITCODE
+
+    } finally {
+        $ErrorActionPreference = $previousPreference
+    }
+
+    if ($exitCode -ne 0) {
         Write-Host "Frontend connection failed: $BaseUrl"
+        Write-Host "CURL EXIT CODE: $exitCode"
+
+        $response | ForEach-Object {
+            Write-Host $_.ToString()
+        }
+
+        return $false
+    }
+
+    if ($response.Count -lt 2) {
+        Write-Host "Empty or incomplete HTTP response"
         return $false
     }
 
@@ -111,8 +135,9 @@ function Test-Frontend {
 
     $validTitle = $content -match '<title>\s*Printerra'
 
-    Write-Host "Frontend HTTP: $status"
-    Write-Host "Printerra title found: $validTitle"
+    Write-Host "URL: $BaseUrl"
+    Write-Host "HTTP STATUS: $status"
+    Write-Host "VALID TITLE: $validTitle"
 
     return ($status -eq '200' -and $validTitle)
 }
