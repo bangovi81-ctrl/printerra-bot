@@ -35,15 +35,15 @@ public class OrderCallbackService implements OrderCallbackApi {
 
         // Orders must independently check assignment, current role and creation event.
         return switch (orders.startOrder(event.orderId(), event.eventId(), action.actorTelegramId())) {
-            case STARTED -> new CallbackResult("Заказ #" + event.orderId() + " в процессе", false);
+            case STARTED -> new CallbackResult("Comanda #" + event.orderId() + " este în lucru", false);
             case DENIED -> denied();
-            case NOT_FOUND -> new CallbackResult("Заказ не найден", true);
-            case CONFLICT -> new CallbackResult("Статус заказа уже изменился. Обновите список.", true);
-            case RETRY -> new CallbackResult("Не удалось подтвердить статус. Попробуйте ещё раз.", true);
+            case NOT_FOUND -> new CallbackResult("Comanda nu a fost găsită", true);
+            case CONFLICT -> new CallbackResult("Starea comenzii s-a modificat deja. Actualizează lista.", true);
+            case RETRY -> new CallbackResult("Nu s-a putut confirma starea. Încearcă din nou.", true);
         };
     }
 
     private CallbackResult denied() {
-        return new CallbackResult("Кнопка недоступна", true);
+        return new CallbackResult("Buton indisponibil", true);
     }
 }

@@ -9,7 +9,7 @@ const png=Buffer.from("iVBORw0KGgoAAAANSUhEUgAAACAAAAAgCAYAAABzenr0AAAAM0lEQVR4n
 const svg=Buffer.from('<svg xmlns="http://www.w3.org/2000/svg" width="40" height="40"><rect width="40" height="40" fill="green"/></svg>');
 const pdf=Buffer.from("%PDF-1.4");
 const user={userId:"00000000-0000-4000-8000-000000000001",telegramId:101,firstName:"Test",role:"EXECUTOR",active:true};
-const file=(i,name,data)=>({fileId:"00000000-0000-4000-8000-00000000000"+i,fileIndex:i,originalName:name,sizeBytes:data.length,size:{displayName:"A4"},downloadUrl:"unused"});
+const file=(i,name,data)=>({fileId:"00000000-0000-4000-8000-00000000000"+i,fileIndex:i,originalName:name,sizeBytes:data.length,size:{format:"A4",widthMm:210,heightMm:297,displayName:"A4"},downloadUrl:"unused"});
 const files=[file(2,"print.PNG",png),file(3,"design.svg",svg),file(4,"document.pdf",pdf)];
 const order={orderId:12345,phone:"12345678",pickupPoint:"IZMAIL",description:"DTF",status:"OPEN",uploadMode:"MULTIPLE_IMAGES",fileCount:3,creatorTelegramId:101,executorTelegramId:101,createdAt:"2026-12-29T12:00:00Z",files};
 const ticketPath="/api/v1/orders/downloads/"+"x".repeat(43);
@@ -18,6 +18,7 @@ async function scenario(kind){
   const page=await context.newPage(); const errors=[]; const previews=[];
   page.on("pageerror",e=>errors.push(e.message));
   await context.addInitScript(({kind})=>{
+      localStorage.setItem("printerra.language","ru");
     if(kind==="native"||kind==="legacy")window.Telegram={WebApp:{initData:"mock",platform:"android",ready(){},expand(){},isVersionAtLeast:()=>kind==="native",downloadFile(params,cb){window.nativeRequest=params;cb(true)},openLink(url){window.externalUrl=url}}};
     if(kind==="picker")window.showSaveFilePicker=async options=>{
       window.saveOptions=options;window.saved=[];

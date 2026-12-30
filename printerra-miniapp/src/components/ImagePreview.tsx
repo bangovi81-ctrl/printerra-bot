@@ -1,8 +1,10 @@
 import {useEffect,useRef,useState} from "react";
 import {imageMime,previewImage} from "../api/fileHandling";
 import type {OrderFile} from "../api/types";
+import {useI18n} from "../i18n/LanguageProvider";
 
 export default function ImagePreview({token,orderId,file}:{token:string;orderId:number;file:OrderFile}) {
+  const {t}=useI18n();
   const root=useRef<HTMLDivElement>(null);
   const [visible,setVisible]=useState(false);
   const [url,setUrl]=useState("");
@@ -35,8 +37,8 @@ export default function ImagePreview({token,orderId,file}:{token:string;orderId:
   },[token,orderId,file.fileId,file.originalName,mime,visible]);
   if(!mime)return null;
   return <div className="image-preview" ref={root}>
-    {failed?<p className="muted">Предпросмотр недоступен для этого файла. Скачайте оригинал.</p>:
+    {failed?<p className="muted">{t("Предпросмотр недоступен для этого файла. Скачайте оригинал.")}</p>:
       url?<img src={url} alt={file.originalName} onError={()=>setFailed(true)} decoding="async"/>:
-      <p className="muted">Загрузка изображения…</p>}
+      <p className="muted">{t("Загрузка изображения…")}</p>}
   </div>;
 }

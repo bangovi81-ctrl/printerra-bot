@@ -51,7 +51,8 @@ public final class NotificationSmokeChecks {
         check(api.get(created).status() == DeliveryStatus.SENT && api.get(created).telegramMessageId() == 77,
                 "Sent status/message id");
         var message = telegram.last;
-        check(message.chatId() == 101L && "В процессе".equals(message.buttonText()), "Executor gets start button");
+        check(message.chatId() == 101L && "În lucru".equals(message.buttonText()), "Executor gets start button");
+        check(message.text().contains("Comandă nouă #12345") && message.text().contains("Stare: Deschisă"), "Romanian creation message");
         check(("START:" + created).equals(message.callbackData()) && message.callbackData().length() <= 64,
                 "Stable Telegram callback data");
 
@@ -63,8 +64,9 @@ public final class NotificationSmokeChecks {
                 "Group callback blocked");
         check(callbacks.handle(new CallbackAction("START:bad", 101L, 101L)).alert(), "Invalid callback blocked");
         check(orders.calls == 0, "Forbidden calls never reach Orders");
-        check(!callbacks.handle(new CallbackAction(message.callbackData(), 101L, 101L)).alert(),
-                "Assigned executor invoked Orders");
+        var started = callbacks.handle(new CallbackAction(message.callbackData(), 101L, 101L));
+        check(!started.alert() && started.text().equals("Comanda #12345 este în lucru"),
+                "Assigned executor invoked Orders; Romanian acknowledgment");
         check(orders.calls == 1 && orders.eventId.equals(created) && orders.orderId == 12345,
                 "Real event identity passed to Orders");
         orders.result = StartOrderResult.CONFLICT;
@@ -76,6 +78,7 @@ public final class NotificationSmokeChecks {
         check(delivery.deliverNext(), "Closed notification delivered");
         check(telegram.last.chatId() == 202L && telegram.last.buttonText() == null
                 && telegram.last.callbackData() == null, "Creator gets closed notification without button");
+        check(telegram.last.text().contains("Comanda #12345 este gata!") && telegram.last.text().contains("Stare: Închisă"), "Romanian closure message");
         check(callbacks.handle(new CallbackAction("START:" + closed, 202L, 202L)).alert(),
                 "Closed events cannot start orders");
 

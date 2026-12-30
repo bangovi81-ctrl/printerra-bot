@@ -5,8 +5,10 @@ import {openPreparedDownload,prepareDownload,requestNativeDownload,saveInBrowser
 import ImagePreview from "./ImagePreview";
 import Icon from "./Icon";
 import {telegram} from "../telegram";
+import {useI18n} from "../i18n/LanguageProvider";
 
 export default function OrderAttachment({token,orderId,file,disabled,onFailure}:{token:string;orderId:number;file:OrderFile;disabled:boolean;onFailure:(e:unknown)=>boolean}) {
+  const {t,error:localizedError,bytes,size}=useI18n();
   const [busy,setBusy]=useState(false),[message,setMessage]=useState(""),[error,setError]=useState("");
   const [prepared,setPrepared]=useState<PreparedDownload|null>(null);
   const generation=useRef(0);
@@ -47,12 +49,12 @@ export default function OrderAttachment({token,orderId,file,disabled,onFailure}:
     <ImagePreview token={token} orderId={orderId} file={file}/>
     <div className="file-row">
       <div className="file-icon"><Icon name="file"/></div>
-      <div className="file-info"><strong>{file.originalName}</strong><small>{file.size.displayName} · {(file.sizeBytes/1_000_000).toFixed(2)} МБ</small></div>
-      <button className="icon-button" aria-label={"Скачать "+file.originalName} title="Скачать файл" disabled={busy||disabled} onClick={download}><Icon name="download"/></button>
+      <div className="file-info"><strong>{file.originalName}</strong><small>{size(file.size)} · {bytes(file.sizeBytes,true)}</small></div>
+      <button className="icon-button" aria-label={t("Скачать {name}",{name:file.originalName})} title={t("Скачать файл")} disabled={busy||disabled} onClick={download}><Icon name="download"/></button>
     </div>
-    {busy&&<p className="muted" role="status">Подготавливаем файл…</p>}
-    {message&&<p className="muted" role="status">{message}</p>}
-    {prepared&&<button className="secondary download-fallback" disabled={busy||disabled} onClick={openBrowser}>Сохранить через браузер</button>}
-    {error&&<p className="error" role="alert">{error}</p>}
+    {busy&&<p className="muted" role="status">{t("Подготавливаем файл…")}</p>}
+    {message&&<p className="muted" role="status">{t(message)}</p>}
+    {prepared&&<button className="secondary download-fallback" disabled={busy||disabled} onClick={openBrowser}>{t("Сохранить через браузер")}</button>}
+    {error&&<p className="error" role="alert">{localizedError(error)}</p>}
   </div>;
 }

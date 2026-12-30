@@ -29,7 +29,7 @@ public class TelegramCallbackHandler {
             result = callbacks.handle(new CallbackAction(query.getData(), actor, chatId));
         } catch (RuntimeException ex) {
             log.warn("Order callback processing failed");
-            result = new CallbackResult("Не удалось подтвердить статус. Попробуйте ещё раз.", true);
+            result = new CallbackResult("Nu s-a putut confirma starea. Încearcă din nou.", true);
         }
 
         try {

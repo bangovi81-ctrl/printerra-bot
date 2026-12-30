@@ -46,7 +46,7 @@ public class NotificationsBot implements SpringLongPollingBot {
                         && ("/start".equals(text) || text.startsWith("/start "))) {
                     // Generic message: no private data or privilege is granted by /start.
                     client.execute(SendMessage.builder().chatId(actor.toString())
-                            .text("Printerra. Уведомления о ваших заказах будут приходить в этот чат.").build());
+                            .text("Printerra. Notificările despre comenzile tale vor fi trimise în acest chat.").build());
                 }
             }
         } catch (TelegramApiException | RuntimeException ex) {

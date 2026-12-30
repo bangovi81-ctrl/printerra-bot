@@ -3,12 +3,13 @@ import type { Create, Format, Mode, Order, Pickup, Size } from "../api/types";
 import { modeNames, pickupNames } from "../api/types";
 import { createOrder, errorMessage } from "../api/client";
 import Icon from "./Icon";
+import {useI18n} from "../i18n/LanguageProvider";
 type FileSlot = { file: File | null; format: Format | ""; width: string; height: string };
 const emptySlot = ():FileSlot => ({file:null,format:"",width:"",height:""});
 const formats: Format[] = ["A3","A4","A5","A6","CUSTOM"];
 const maxFileBytes=20_000_000, maxTotalBytes=200_000_000, maxFiles=50;
-const bytes=(n:number)=>n<1_000_000?Math.ceil(n/1000)+" КБ":(n/1_000_000).toFixed(1)+" МБ";
 export default function CreateForm({token,onCreated,onDirty,onBusy,onFailure}:{token:string;onCreated:(o:Order)=>void;onDirty:(v:boolean)=>void;onBusy:(v:boolean)=>void;onFailure:(e:unknown)=>boolean}) {
+  const {t,error:localizedError,bytes}=useI18n();
   const [step,setStep]=useState(0), [id,setId]=useState(""), [mode,setMode]=useState<Mode>("SINGLE_IMAGE");
   const [count,setCount]=useState("2"), [slots,setSlots]=useState<FileSlot[]>([emptySlot()]);
   const [phone,setPhone]=useState(""), [pickup,setPickup]=useState<Pickup>("IZMAIL"), [description,setDescription]=useState("");
@@ -45,37 +46,37 @@ export default function CreateForm({token,onCreated,onDirty,onBusy,onFailure}:{t
     catch(e){if(!onFailure(e))setError(errorMessage(e));} finally{setBusy(false);onBusy(false);}
   }
   return <div className="screen">
-    <h1>Новый заказ</h1>
-    <div className="steps" aria-label={"Шаг "+(step+1)+" из 4"}>{["Заказ","Файлы","Контакты","Проверка"].map((label,i)=><div className={i<=step?"step active":"step"} key={label}><span>{i<step?<Icon name="check"/>:i+1}</span><small>{label}</small></div>)}</div>
+    <h1>{t("Новый заказ")}</h1>
+    <div className="steps" aria-label={t("Шаг {current} из {total}",{current:step+1,total:4})}>{["Заказ","Файлы","Контакты","Проверка"].map((label,i)=><div className={i<=step?"step active":"step"} key={label}><span>{i<step?<Icon name="check"/>:i+1}</span><small>{t(label)}</small></div>)}</div>
     {step===0&&<section className="panel stack">
-      <h2>Данные заказа</h2>
-      <label>ID заказа<input value={id} onChange={e=>setId(e.target.value)} inputMode="numeric" maxLength={5} placeholder="12345"/></label>
-      <fieldset><legend>Что печатаем?</legend>{(Object.keys(modeNames) as Mode[]).map(m=><label className={"choice "+(mode===m?"chosen":"")} key={m}><input type="radio" name="mode" checked={mode===m} onChange={()=>{setMode(m);setSlots([emptySlot()]);}}/><span><strong>{modeNames[m]}</strong><small>{m==="SINGLE_IMAGE"?"Один файл и размер":m==="MULTIPLE_IMAGES"?"Размер для каждого файла":"Один файл без указания размера"}</small></span></label>)}</fieldset>
-      {mode==="MULTIPLE_IMAGES"&&<label>Количество файлов<input type="number" min={2} max={maxFiles} step={1} value={count} onChange={e=>setCount(e.target.value)}/></label>}
+      <h2>{t("Данные заказа")}</h2>
+      <label>{t("ID заказа")}<input value={id} onChange={e=>setId(e.target.value)} inputMode="numeric" maxLength={5} placeholder="12345"/></label>
+      <fieldset><legend>{t("Что печатаем?")}</legend>{(Object.keys(modeNames) as Mode[]).map(m=><label className={"choice "+(mode===m?"chosen":"")} key={m}><input type="radio" name="mode" checked={mode===m} onChange={()=>{setMode(m);setSlots([emptySlot()]);}}/><span><strong>{t(modeNames[m])}</strong><small>{t(m==="SINGLE_IMAGE"?"Один файл и размер":m==="MULTIPLE_IMAGES"?"Размер для каждого файла":"Один файл без указания размера")}</small></span></label>)}</fieldset>
+      {mode==="MULTIPLE_IMAGES"&&<label>{t("Количество файлов")}<input type="number" min={2} max={maxFiles} step={1} value={count} onChange={e=>setCount(e.target.value)}/></label>}
     </section>}
     {step===1&&<section className="stack">
-      <div className="inline-info"><Icon name="upload"/><span>Загрузите по одному файлу в каждое поле. Любой формат, до 20 МБ на файл.</span></div>
+      <div className="inline-info"><Icon name="upload"/><span>{t("Загрузите по одному файлу в каждое поле. Любой формат, до 20 МБ на файл.")}</span></div>
       {slots.map((s,i)=><div key={i} className="panel stack">
-        <div className="section-row"><h2>Файл {i+1} из {slots.length}</h2>{s.file&&<span className="success-text"><Icon name="check"/> Загружен</span>}</div>
-        <label className="file-picker"><Icon name={s.file?"file":"upload"}/><span><strong>{s.file?s.file.name:"Выбрать файл"}</strong><small>{s.file?bytes(s.file.size):"PNG, PDF, PSD, JPEG и другие"}</small></span><input type="file" onChange={e=>{const file=e.target.files?.[0];if(file)patch(i,{file});e.target.value="";}}/></label>
-        {s.file&&<button className="text-button" onClick={()=>patch(i,{file:null})}>Убрать файл</button>}
-        {mode!=="OTHER"&&<fieldset><legend>Размер печати</legend><div className="size-options">{formats.map(f=><button type="button" className={"pill "+(s.format===f?"selected":"")} key={f} onClick={()=>patch(i,{format:f})}>{f==="CUSTOM"?"Свой":f}</button>)}</div>
-          {s.format==="CUSTOM"&&<div className="two-col"><label>Ширина, мм<input inputMode="numeric" value={s.width} onChange={e=>patch(i,{width:e.target.value})} placeholder="210"/></label><label>Длина, мм<input inputMode="numeric" value={s.height} onChange={e=>patch(i,{height:e.target.value})} placeholder="297"/></label></div>}
+        <div className="section-row"><h2>{t("Файл {current} из {total}",{current:i+1,total:slots.length})}</h2>{s.file&&<span className="success-text"><Icon name="check"/> {t("Загружен")}</span>}</div>
+        <label className="file-picker"><Icon name={s.file?"file":"upload"}/><span><strong>{s.file?s.file.name:t("Выбрать файл")}</strong><small>{s.file?bytes(s.file.size):t("PNG, PDF, PSD, JPEG и другие")}</small></span><input type="file" onChange={e=>{const file=e.target.files?.[0];if(file)patch(i,{file});e.target.value="";}}/></label>
+        {s.file&&<button className="text-button" onClick={()=>patch(i,{file:null})}>{t("Убрать файл")}</button>}
+        {mode!=="OTHER"&&<fieldset><legend>{t("Размер печати")}</legend><div className="size-options">{formats.map(f=><button type="button" className={"pill "+(s.format===f?"selected":"")} key={f} onClick={()=>patch(i,{format:f})}>{f==="CUSTOM"?t("Свой"):f}</button>)}</div>
+          {s.format==="CUSTOM"&&<div className="two-col"><label>{t("Ширина, мм")}<input inputMode="numeric" value={s.width} onChange={e=>patch(i,{width:e.target.value})} placeholder="210"/></label><label>{t("Длина, мм")}<input inputMode="numeric" value={s.height} onChange={e=>patch(i,{height:e.target.value})} placeholder="297"/></label></div>}
         </fieldset>}
       </div>)}
     </section>}
     {step===2&&<section className="panel stack">
-      <h2>Контакт и выдача</h2>
-      <label>Номер телефона<input type="tel" value={phone} onChange={e=>setPhone(e.target.value)} placeholder="+373..."/></label>
-      <fieldset><legend>Пункт выдачи</legend>{(Object.keys(pickupNames) as Pickup[]).map(p=><label key={p} className={"choice "+(pickup===p?"chosen":"")}><input type="radio" name="pickup" checked={pickup===p} onChange={()=>setPickup(p)}/><span>{pickupNames[p]}</span></label>)}</fieldset>
-      <label>Описание<textarea rows={4} maxLength={4000} value={description} onChange={e=>setDescription(e.target.value)} placeholder="Цвет ткани, расположение принта, тираж…"/></label>
+      <h2>{t("Контакт и выдача")}</h2>
+      <label>{t("Номер телефона")}<input type="tel" value={phone} onChange={e=>setPhone(e.target.value)} placeholder="+373..."/></label>
+      <fieldset><legend>{t("Пункт выдачи")}</legend>{(Object.keys(pickupNames) as Pickup[]).map(p=><label key={p} className={"choice "+(pickup===p?"chosen":"")}><input type="radio" name="pickup" checked={pickup===p} onChange={()=>setPickup(p)}/><span>{t(pickupNames[p])}</span></label>)}</fieldset>
+      <label>{t("Описание")}<textarea rows={4} maxLength={4000} value={description} onChange={e=>setDescription(e.target.value)} placeholder={t("Цвет ткани, расположение принта, тираж…")}/></label>
     </section>}
-    {step===3&&<section className="panel stack"><h2>Проверьте заказ № {id}</h2>
-      <dl className="facts"><dt>Режим</dt><dd>{modeNames[mode]}</dd><dt>Телефон</dt><dd>{phone}</dd><dt>Выдача</dt><dd>{pickupNames[pickup]}</dd><dt>Описание</dt><dd>{description}</dd></dl>
-      <div className="files-list">{slots.map((s,i)=><div className="summary-file" key={i}><Icon name="file"/><div><strong>{s.file?.name}</strong><small>{mode==="OTHER"?"Без размера":s.format==="CUSTOM"?s.width+" × "+s.height+" мм":s.format}</small></div></div>)}</div>
-      <p className="muted">После создания исполнитель получит уведомление в Telegram.</p></section>}
-    {error&&<p className="error" role="alert">{error}</p>}
-    <div className="form-actions">{step>0&&<button className="secondary" disabled={busy} onClick={()=>{setStep(step-1);setError("");}}><Icon name="back"/>Назад</button>}
-      {step<3?<button className="primary" onClick={next}>Продолжить<Icon name="next"/></button>:<button className="primary" disabled={busy} onClick={submit}>{busy?"Отправка…":"Создать заказ"}<Icon name="check"/></button>}</div>
+    {step===3&&<section className="panel stack"><h2>{t("Проверьте заказ № {id}",{id})}</h2>
+      <dl className="facts"><dt>{t("Режим")}</dt><dd>{t(modeNames[mode])}</dd><dt>{t("Телефон")}</dt><dd>{phone}</dd><dt>{t("Выдача")}</dt><dd>{t(pickupNames[pickup])}</dd><dt>{t("Описание")}</dt><dd>{description}</dd></dl>
+      <div className="files-list">{slots.map((s,i)=><div className="summary-file" key={i}><Icon name="file"/><div><strong>{s.file?.name}</strong><small>{mode==="OTHER"?t("Без размера"):s.format==="CUSTOM"?s.width+" × "+s.height+" "+t("мм"):s.format}</small></div></div>)}</div>
+      <p className="muted">{t("После создания исполнитель или администратор получит уведомление в Telegram.")}</p></section>}
+    {error&&<p className="error" role="alert">{localizedError(error)}</p>}
+    <div className="form-actions">{step>0&&<button className="secondary" disabled={busy} onClick={()=>{setStep(step-1);setError("");}}><Icon name="back"/>{t("Назад")}</button>}
+      {step<3?<button className="primary" onClick={next}>{t("Продолжить")}<Icon name="next"/></button>:<button className="primary" disabled={busy} onClick={submit}>{t(busy?"Отправка…":"Создать заказ")}<Icon name="check"/></button>}</div>
   </div>
 }

@@ -8,7 +8,8 @@ const browser=await chromium.launch({headless:true,...(process.env.CHROMIUM_PATH
 try {
   for(const role of ["ADMIN","USER","EXECUTOR"]){
     const context=await browser.newContext({viewport:{width:390,height:844}});
-    await context.addInitScript(()=>{window.Telegram={WebApp:{initData:"mock",ready(){},expand(){},colorScheme:"light"}};});
+    await context.addInitScript(()=>{
+      localStorage.setItem("printerra.language","ru");window.Telegram={WebApp:{initData:"mock",ready(){},expand(){},colorScheme:"light"}};});
     const entries=[{telegramId:"101",role:"ADMIN",firstName:"Admin",lastName:null,username:"admin",registered:true,profileActive:true},
       {telegramId:"202",role:"EXECUTOR",firstName:"Executor",lastName:null,username:null,registered:true,profileActive:true}];
     let defaultId="202",calls=0;

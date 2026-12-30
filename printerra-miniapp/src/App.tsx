@@ -10,10 +10,13 @@ import OrderCard from "./components/OrderCard";
 import Icon from "./components/Icon";
 import Brand from "./components/Brand";
 import ThemeSwitch from "./components/ThemeSwitch";
+import LanguageSwitch from "./components/LanguageSwitch";
+import {useI18n} from "./i18n/LanguageProvider";
 import {useTheme} from "./theme";
 type View="list"|"create"|"search"|"detail"|"admin";
 const filters: {key:Filter;label:string}[]=[{key:"ALL",label:"Все"},{key:"OPEN",label:"Открытые"},{key:"IN_PROGRESS",label:"В процессе"},{key:"CLOSED",label:"Закрытые"}];
 function LoginScreen({onLogin,message}:{onLogin:(s:Login)=>void;message:string}) {
+  const {t,error:localizedError}=useI18n();
   const [busy,setBusy]=useState(false),[error,setError]=useState(message),[testData,setTestData]=useState("");
   const inFlight=useRef(false),autoStarted=useRef(false);
   const authenticate=useCallback(async (input:string)=>{
@@ -27,14 +30,15 @@ function LoginScreen({onLogin,message}:{onLogin:(s:Login)=>void;message:string})
     }catch(e){setError(errorMessage(e));}finally{inFlight.current=false;setBusy(false);}
   },[onLogin]);
   useEffect(()=>{if(telegram?.initData&&!autoStarted.current&&!message){autoStarted.current=true;void authenticate(telegram.initData);}},[authenticate,message]);
-  return <main className="login-shell"><Brand/><div className="login-card"><div className="login-icon"><Icon name="lock"/></div><h1>Рабочее пространство</h1><p>Войдите через Telegram, чтобы управлять заказами на DTF-печать.</p>
-    {busy?<p role="status" className="inline-info">Авторизация…</p>:telegram?.initData?<button className="primary" onClick={()=>authenticate(telegram?.initData || "")}>Войти через Telegram</button>:<p className="inline-info">Откройте приложение из меню вашего Telegram-бота.</p>}
-    {error&&<div className="error" role="alert">{error}<small>Если данные устарели, закройте Mini App и откройте заново.</small></div>}
-    {telegram?.initData&&message&&telegram.close&&<button className="secondary" onClick={()=>telegram?.close?.()}>Закрыть приложение</button>}
-    {testLoginAllowed&&!telegram?.initData&&<form className="stack test-login" onSubmit={e=>{e.preventDefault();void authenticate(testData);}}><h2>Локальное тестирование</h2><label>Подписанный initData или JSON<textarea required rows={4} value={testData} onChange={e=>setTestData(e.target.value)} placeholder='{"initData":"…"}' autoComplete="off" spellCheck={false}/></label><button className="secondary" disabled={busy} type="submit">Войти с тестовыми данными</button><small>Только localhost. Подпись по-прежнему проверяет Authorization.</small></form>}
+  return <main className="login-shell"><div className="login-brand-row"><Brand/><LanguageSwitch/></div><div className="login-card"><div className="login-icon"><Icon name="lock"/></div><h1>{t("Рабочее пространство")}</h1><p>{t("Войдите через Telegram, чтобы управлять заказами на DTF-печать.")}</p>
+    {busy?<p role="status" className="inline-info">{t("Авторизация…")}</p>:telegram?.initData?<button className="primary" onClick={()=>authenticate(telegram?.initData || "")}>{t("Войти через Telegram")}</button>:<p className="inline-info">{t("Откройте приложение из меню вашего Telegram-бота.")}</p>}
+    {error&&<div className="error" role="alert">{localizedError(error)}<small>{t("Если данные устарели, закройте Mini App и откройте заново.")}</small></div>}
+    {telegram?.initData&&message&&telegram.close&&<button className="secondary" onClick={()=>telegram?.close?.()}>{t("Закрыть приложение")}</button>}
+    {testLoginAllowed&&!telegram?.initData&&<form className="stack test-login" onSubmit={e=>{e.preventDefault();void authenticate(testData);}}><h2>{t("Локальное тестирование")}</h2><label>{t("Подписанный initData или JSON")}<textarea required rows={4} value={testData} onChange={e=>setTestData(e.target.value)} placeholder='{"initData":"…"}' autoComplete="off" spellCheck={false}/></label><button className="secondary" disabled={busy} type="submit">{t("Войти с тестовыми данными")}</button><small>{t("Только localhost. Подпись по-прежнему проверяет Authorization.")}</small></form>}
   </div></main>;
 }
 export default function App(){
+  const {t,error:localizedError}=useI18n();
   const [session,setSession]=useState<Login|null>(null),[loginMessage,setLoginMessage]=useState("");
   const [view,setView]=useState<View>("list"),[backView,setBackView]=useState<"list"|"search">("list"),[order,setOrder]=useState<Order|null>(null);
   const [filter,setFilter]=useState<Filter>("ALL"),[page,setPage]=useState(0),[data,setData]=useState<Page|null>(null),[loading,setLoading]=useState(false),[listError,setListError]=useState(""),[revision,setRevision]=useState(0);
@@ -59,7 +63,7 @@ export default function App(){
   function canNavigate(){
     if(formBusy||searchBusy)return false;
     if(!dirty)return true;
-    return window.confirm(view==="create"?"Отменить незавершённый заказ?":"Выйти без сохранения изменений?");
+    return window.confirm(t(view==="create"?"Отменить незавершённый заказ?":"Выйти без сохранения изменений?"));
   }
   function navigate(next:View){
     if(next==="admin"&&session?.user.role!=="ADMIN")return;
@@ -79,22 +83,22 @@ export default function App(){
   const user:User=session.user;
   const selectedView=view==="detail"||view==="admin"?"list":view;
   return <div className="app">
-    <header className="topbar"><Brand onHome={goHome} disabled={formBusy||searchBusy}/><div className="profile"><div><strong>{user.firstName}</strong><small>{roleNames[user.role]}</small></div><span className="avatar">{user.firstName.slice(0,1).toUpperCase()}</span></div></header>
+    <header className="topbar"><Brand onHome={goHome} disabled={formBusy||searchBusy}/><div className="topbar-controls"><LanguageSwitch/><div className="profile"><div><strong>{user.firstName}</strong><small>{t(roleNames[user.role])}</small></div><span className="avatar">{user.firstName.slice(0,1).toUpperCase()}</span></div></div></header>
     <main className="main">
       {view==="list"&&<div className="screen">
-        <div className="section-row list-title"><div><h1>Заказы</h1>{data&&!loading&&!listError&&<p className="muted">Найдено: {data.totalElements}</p>}</div><div className="list-title-actions"><ThemeSwitch theme={theme} onToggle={toggleTheme}/><button className="icon-button refresh" aria-label="Обновить заказы" disabled={loading} onClick={()=>setRevision(n=>n+1)}><Icon name="refresh"/></button></div></div>
-        <button className="create-action" onClick={()=>navigate("create")}><span className="create-icon"><Icon name="plus"/></span><span><strong>Новый заказ</strong><small>Добавить файлы и данные клиента</small></span><Icon name="next"/></button>
-        {user.role==="ADMIN"&&<button type="button" className="admin-entry panel" onClick={()=>navigate("admin")}><span className="admin-entry-icon"><Icon name="users"/></span><span><strong>Админ-панель</strong><small>Пользователи и права доступа</small></span><Icon name="next"/></button>}
-        <div className="filters" aria-label="Фильтр заказов">{filters.map(f=><button key={f.key} className={"pill "+(filter===f.key?"selected":"")} aria-pressed={filter===f.key} onClick={()=>{setFilter(f.key);setPage(0);}}>{f.label}</button>)}</div>
-        {loading?<div className="empty" role="status"><div className="spinner"/>Загрузка заказов…</div>:listError?<div className="panel stack"><p className="error" role="alert">{listError}</p><button className="secondary" onClick={()=>setRevision(n=>n+1)}>Повторить</button></div>:data?.orders.length?<><div className="order-list">{data.orders.map(o=><OrderCard key={o.orderId} order={o} onOpen={()=>open(o,"list")}/>)}</div>
-        <div className="pagination"><button className="secondary" aria-label="Предыдущая страница" disabled={!data.hasPrevious} onClick={()=>setPage(n=>Math.max(0,n-1))}><Icon name="back"/></button><span>Страница {data.page+1} из {Math.max(1,data.totalPages)}</span><button className="secondary" aria-label="Следующая страница" disabled={!data.hasNext} onClick={()=>setPage(n=>n+1)}><Icon name="next"/></button></div></>:<div className="empty"><Icon name="list"/><h2>Заказов нет</h2><p>Попробуйте другой фильтр или создайте новый заказ.</p></div>}
+        <div className="section-row list-title"><div><h1>{t("Заказы")}</h1>{data&&!loading&&!listError&&<p className="muted">{t("Найдено: {count}",{count:data.totalElements})}</p>}</div><div className="list-title-actions"><ThemeSwitch theme={theme} onToggle={toggleTheme}/><button className="icon-button refresh" aria-label={t("Обновить заказы")} disabled={loading} onClick={()=>setRevision(n=>n+1)}><Icon name="refresh"/></button></div></div>
+        <button className="create-action" onClick={()=>navigate("create")}><span className="create-icon"><Icon name="plus"/></span><span><strong>{t("Новый заказ")}</strong><small>{t("Добавить файлы и данные клиента")}</small></span><Icon name="next"/></button>
+        {user.role==="ADMIN"&&<button type="button" className="admin-entry panel" onClick={()=>navigate("admin")}><span className="admin-entry-icon"><Icon name="users"/></span><span><strong>{t("Админ-панель")}</strong><small>{t("Пользователи и права доступа")}</small></span><Icon name="next"/></button>}
+        <div className="filters" aria-label={t("Фильтр заказов")}>{filters.map(f=><button key={f.key} className={"pill "+(filter===f.key?"selected":"")} aria-pressed={filter===f.key} onClick={()=>{setFilter(f.key);setPage(0);}}>{t(f.label)}</button>)}</div>
+        {loading?<div className="empty" role="status"><div className="spinner"/>{t("Загрузка заказов…")}</div>:listError?<div className="panel stack"><p className="error" role="alert">{localizedError(listError)}</p><button className="secondary" onClick={()=>setRevision(n=>n+1)}>{t("Повторить")}</button></div>:data?.orders.length?<><div className="order-list">{data.orders.map(o=><OrderCard key={o.orderId} order={o} onOpen={()=>open(o,"list")}/>)}</div>
+        <div className="pagination"><button className="secondary" aria-label={t("Предыдущая страница")} disabled={!data.hasPrevious} onClick={()=>setPage(n=>Math.max(0,n-1))}><Icon name="back"/></button><span>{t("Страница {current} из {total}",{current:data.page+1,total:Math.max(1,data.totalPages)})}</span><button className="secondary" aria-label={t("Следующая страница")} disabled={!data.hasNext} onClick={()=>setPage(n=>n+1)}><Icon name="next"/></button></div></>:<div className="empty"><Icon name="list"/><h2>{t("Заказов нет")}</h2><p>{t("Попробуйте другой фильтр или создайте новый заказ.")}</p></div>}
       </div>}
       {view==="admin"&&user.role==="ADMIN"&&<AdminPanel token={session.accessToken} currentUser={user} onBack={goHome} onBusy={setFormBusy} onFailure={onFailure}/>}
       {view==="create"&&<CreateForm token={session.accessToken} onDirty={setDirty} onBusy={setFormBusy} onFailure={onFailure} onCreated={o=>{setToast("Заказ создан");setFilter("ALL");setPage(0);setRevision(n=>n+1);open(o,"list");}}/>}
-      {view==="search"&&<div className="screen"><h1>Найти заказ</h1><form className="panel stack" onSubmit={e=>{e.preventDefault();void find();}}><label>ID заказа<input inputMode="numeric" maxLength={5} value={searchId} onChange={e=>setSearchId(e.target.value)} placeholder="12345"/></label><button disabled={searchBusy} className="primary" type="submit"><Icon name="search"/>{searchBusy?"Поиск…":"Найти"}</button>{searchError&&<p className="error" role="alert">{searchError}</p>}</form></div>}
+      {view==="search"&&<div className="screen"><h1>{t("Найти заказ")}</h1><form className="panel stack" onSubmit={e=>{e.preventDefault();void find();}}><label>{t("ID заказа")}<input inputMode="numeric" maxLength={5} value={searchId} onChange={e=>setSearchId(e.target.value)} placeholder="12345"/></label><button disabled={searchBusy} className="primary" type="submit"><Icon name="search"/>{t(searchBusy?"Поиск…":"Найти")}</button>{searchError&&<p className="error" role="alert">{localizedError(searchError)}</p>}</form></div>}
       {view==="detail"&&order&&<OrderDetail key={order.orderId} token={session.accessToken} user={user} order={order} onFailure={onFailure} onDirty={setDirty} onBusy={setFormBusy} onBack={()=>{setDirty(false);setView(backView);}} onUpdate={o=>{setOrder(o);setRevision(n=>n+1);setToast("Изменения сохранены");}} onDeleted={()=>{setOrder(null);setView("list");setRevision(n=>n+1);setToast("Заказ удалён");}}/>}
     </main>
-    {toast&&<div className="toast" role="status"><Icon name="check"/>{toast}</div>}
-    <nav className="bottom-nav" aria-label="Основное меню">{([{view:"list",label:"Заказы",icon:"list"},{view:"create",label:"Создать",icon:"plus"},{view:"search",label:"Найти",icon:"search"}] as const).map(item=><button key={item.view} disabled={formBusy||searchBusy} aria-current={selectedView===item.view?"page":undefined} className={selectedView===item.view?"nav-active":""} onClick={()=>navigate(item.view)}><Icon name={item.icon}/><span>{item.label}</span></button>)}</nav>
+    {toast&&<div className="toast" role="status"><Icon name="check"/>{t(toast)}</div>}
+    <nav className="bottom-nav" aria-label={t("Основное меню")}>{([{view:"list",label:"Заказы",icon:"list"},{view:"create",label:"Создать",icon:"plus"},{view:"search",label:"Найти",icon:"search"}] as const).map(item=><button key={item.view} disabled={formBusy||searchBusy} aria-current={selectedView===item.view?"page":undefined} className={selectedView===item.view?"nav-active":""} onClick={()=>navigate(item.view)}><Icon name={item.icon}/><span>{t(item.label)}</span></button>)}</nav>
   </div>;
 }

@@ -11,6 +11,7 @@ try{
   for(const width of [320,1000]){
     const context=await browser.newContext({viewport:{width,height:820}});
     await context.addInitScript(()=>{
+      localStorage.setItem("printerra.language","ru");
       const events=new Map();
       window.Telegram={WebApp:{initData:"mock",platform:"tdesktop",colorScheme:"dark",ready(){},expand(){},
         onEvent(name,fn){events.set(name,fn)},offEvent(name){events.delete(name)},
