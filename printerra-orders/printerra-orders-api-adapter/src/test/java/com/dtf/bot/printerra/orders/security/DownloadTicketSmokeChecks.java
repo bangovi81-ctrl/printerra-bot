@@ -26,7 +26,7 @@ public final class DownloadTicketSmokeChecks {
         UUID fileId = UUID.randomUUID();
         var file = new OrderFileResponse(fileId,0,"print.png",3,null,"unused");
         var order = new OrderResponse(12345,"12345678",PickupPoint.IZMAIL,"DTF",OrderStatus.OPEN,
-                UploadMode.SINGLE_IMAGE,1,101,202,clock.now,clock.now,List.of(file));
+                UploadMode.SINGLE_IMAGE,1,101,202,clock.now,clock.now,List.of(file),OrderCategory.TEXTILE,ProductType.MENS_T_SHIRTS,"Test product", PaymentStatus.UNPAID);
         OrdersApi orders = (OrdersApi) Proxy.newProxyInstance(OrdersApi.class.getClassLoader(),
                 new Class<?>[]{OrdersApi.class}, (proxy, method, args) -> {
                     if (!actor.equals(args[0])) throw new AccessDeniedException("Invalid actor");
