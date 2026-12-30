@@ -50,7 +50,7 @@ public class RegistrationClientAdapter implements RegistrationPort,AdminRegistra
         return adminCall(()->{
             var response=client.get().uri(ADMIN_PATH+"/users").header(ADMIN_HEADER,Long.toString(actor))
                     .accept(MediaType.APPLICATION_JSON).retrieve().body(AccessDirectoryResponse.class);
-            if(response==null||response.users()==null||response.defaultExecutorId()==null)throw unavailable();
+            if(response==null||response.users()==null)throw unavailable();
             return response;
         });
     }
@@ -84,7 +84,7 @@ public class RegistrationClientAdapter implements RegistrationPort,AdminRegistra
                     var detail=ex.getResponseBodyAs(ProblemDetail.class);
                     if(detail!=null&&java.util.Set.of("Пользователь уже добавлен","Достигнут лимит пользователей",
                             "Нельзя изменить свою роль","Нельзя удалить собственный доступ",
-                            "Сначала назначьте другого исполнителя по умолчанию","Нужна роль EXECUTOR или ADMIN",
+                            "Нужна роль EXECUTOR или ADMIN",
                             "Исполнитель должен сначала войти в приложение").contains(detail.getDetail()))message=detail.getDetail();
                 }catch(RuntimeException ignored){}
                 throw new AccessConflictException(message);

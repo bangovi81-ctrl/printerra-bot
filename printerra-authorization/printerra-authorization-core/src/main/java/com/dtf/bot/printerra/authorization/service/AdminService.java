@@ -24,22 +24,23 @@ public final class AdminService implements AdminApi {
         return user.telegramId();
     }
     public AccessDirectoryResponse list(String token){return registration.list(admin(token));}
-    public void add(String token, AccessUserRequest request){
+    public void add(String token,AccessUserRequest request){
         long actor=admin(token);
         if(request==null)throw new InvalidRequestException("Некорректные данные");
         validateId(request.telegramId());validateRole(request.role());
         registration.add(actor,request);
     }
-    public void changeRole(String token, String id, AccessRoleRequest request){
+    public void changeRole(String token,String id,AccessRoleRequest request){
         long actor=admin(token);validateId(id);
         if(request==null)throw new InvalidRequestException("Некорректные данные");
         validateRole(request.role());registration.changeRole(actor,id,request);
     }
     public void remove(String token,String id){long actor=admin(token);validateId(id);registration.remove(actor,id);}
-    public void setDefaultExecutor(String token, DefaultExecutorRequest request){
+    public void setDefaultExecutor(String token,DefaultExecutorRequest request){
         long actor=admin(token);
         if(request==null)throw new InvalidRequestException("Некорректные данные");
-        validateId(request.telegramId());registration.setDefaultExecutor(actor,request);
+        if(!"".equals(request.telegramId()))validateId(request.telegramId());
+        registration.setDefaultExecutor(actor,request);
     }
     private static void validateId(String id){
         if(id==null||!id.matches("[1-9][0-9]{0,15}")||Long.parseLong(id)>4503599627370495L)

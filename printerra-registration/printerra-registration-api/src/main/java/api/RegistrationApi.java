@@ -10,5 +10,6 @@ public interface RegistrationApi {
 
     boolean isUserAllowed(Long telegramId);
 
+    /** Effective allowed recipient for new orders: configured active executor, otherwise ADMIN. */
     Long getDefaultExecutorId();
 }

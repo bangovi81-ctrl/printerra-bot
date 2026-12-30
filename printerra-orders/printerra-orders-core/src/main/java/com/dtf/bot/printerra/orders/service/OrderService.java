@@ -4,12 +4,10 @@ import com.dtf.bot.printerra.orders.api.OrdersApi;
 import com.dtf.bot.printerra.orders.dto.*;
 import com.dtf.bot.printerra.orders.enums.EventType;
 import com.dtf.bot.printerra.orders.enums.OrderStatus;
-import com.dtf.bot.printerra.orders.enums.UserRole;
 import com.dtf.bot.printerra.orders.exception.*;
 import com.dtf.bot.printerra.orders.mapper.OrderMapper;
 import com.dtf.bot.printerra.orders.model.*;
 import com.dtf.bot.printerra.orders.security.OrderAccessPolicy;
-import com.dtf.bot.printerra.orders.security.OrderAuthenticationService;
 import com.dtf.bot.printerra.orders.spi.FileStoragePort;
 import com.dtf.bot.printerra.orders.spi.OrderRepositoryPort;
 import com.dtf.bot.printerra.orders.spi.RegistrationPort;
@@ -25,16 +23,15 @@ public class OrderService implements OrdersApi {
     private final OrderRepositoryPort repository;
     private final FileStoragePort storage;
     private final RegistrationPort registration;
-    private final OrderAuthenticationService authentication;
     private final OrderAccessPolicy policy;
     private final OrderValidator validator;
     private final OrderMapper mapper;
     private final Clock clock;
     public OrderService(OrderRepositoryPort repository, FileStoragePort storage, RegistrationPort registration,
-                        OrderAuthenticationService authentication, OrderAccessPolicy policy,
+                        OrderAccessPolicy policy,
                         OrderValidator validator, OrderMapper mapper, Clock clock) {
         this.repository = repository; this.storage = storage; this.registration = registration;
-        this.authentication = authentication; this.policy = policy; this.validator = validator;
+        this.policy = policy; this.validator = validator;
         this.mapper = mapper; this.clock = clock;
     }
     @Override
@@ -44,9 +41,11 @@ public class OrderService implements OrdersApi {
         int orderId = request.orderId();
         if (repository.findById(orderId).isPresent()) throw new OrderAlreadyExistsException("Заказ уже существует");
         Long executorId = registration.getDefaultExecutorId();
-        if (executorId == null || executorId <= 0) throw new RegistrationUnavailableException("Исполнитель не настроен");
-        Actor executor = authentication.activeActor(executorId);
-        if (executor.role() != UserRole.EXECUTOR && executor.role() != UserRole.ADMIN) throw new RegistrationUnavailableException("Исполнитель неактивен или не настроен");
+        // Registration selected an authorized EXECUTOR/ADMIN from its current snapshot.
+        // An allowed ADMIN may not have logged in yet; this must not prevent order creation.
+        // Actual actions on the order still require an active authenticated actor.
+        if (executorId == null || executorId <= 0)
+            throw new RegistrationUnavailableException("Не удалось определить получателя нового заказа");
         List<OrderFile> files = new ArrayList<>();
         long total = 0;
         // Complete file writes before inserting DB records. Cleanup known failures only.

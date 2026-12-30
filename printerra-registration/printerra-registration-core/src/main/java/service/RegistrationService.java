@@ -3,6 +3,7 @@ package service;
 import api.RegistrationApi;
 import dto.RegistrationRequest;
 import dto.RegistrationResponse;
+import enums.UserRole;
 import exception.UserInactiveException;
 import exception.UserNotAllowedException;
 import exception.UserNotFoundException;
@@ -12,7 +13,9 @@ import repository.UserRepositoryPort;
 import validation.UserValidator;
 
 import java.time.Instant;
+import java.util.Set;
 import java.util.UUID;
+import java.util.stream.Collectors;
 
 public class RegistrationService implements RegistrationApi {
     private final UserRepositoryPort userRepository;
@@ -65,7 +68,28 @@ public class RegistrationService implements RegistrationApi {
 
     @Override
     public Long getDefaultExecutorId() {
-        return accessPolicy.getExecutorUserId();
+        // Legacy endpoint: return the effective recipient for NEW orders, not the optional UI designation.
+        // Registration is the single authoritative source of allowed recipients.
+        synchronized (accessPolicy) {
+            var settings = accessPolicy.snapshot();
+            Long configured = settings.defaultExecutorId();
+            if (configured != null && userRepository.findByTelegramId(configured).map(User::active).orElse(false)) {
+                return configured;
+            }
+            Set<Long> admins = settings.roles().entrySet().stream()
+                    .filter(entry -> entry.getValue() == UserRole.ADMIN)
+                    .map(java.util.Map.Entry::getKey).collect(Collectors.toSet());
+            var profiles = userRepository.findProfiles(admins);
+            var active = admins.stream().filter(id -> {
+                User profile = profiles.get(id);
+                return profile != null && profile.active();
+            }).min(Long::compare);
+            if (active.isPresent()) return active.get();
+            // The allowlist always contains an ADMIN, even before their first login.
+            // Prefer an administrator who has not registered over a known inactive profile.
+            return admins.stream().filter(id -> !profiles.containsKey(id)).min(Long::compare)
+                    .orElseGet(() -> admins.stream().min(Long::compare).orElseThrow());
+        }
     }
 
     private void requireAllowed(Long telegramId) {

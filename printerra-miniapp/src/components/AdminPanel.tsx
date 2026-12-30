@@ -12,7 +12,7 @@ function RoleSelect({value,onChange,disabled,label}:{value:Role;onChange:(role:R
   </select>;
 }
 function UserRow({user,currentId,defaultId,busy,onRole,onRemove,onDefault}:{
-  user:AccessUser;currentId:string;defaultId:string;busy:boolean;
+  user:AccessUser;currentId:string;defaultId:string|null;busy:boolean;
   onRole:(id:string,role:Role)=>void;onRemove:(id:string)=>void;onDefault:(id:string)=>void;
 }){
   const [role,setRole]=useState(user.role);
@@ -34,12 +34,12 @@ function UserRow({user,currentId,defaultId,busy,onRole,onRemove,onDefault}:{
     </div>
     <div className="admin-user-controls">
       <label>Роль<RoleSelect label={"Роль пользователя "+user.telegramId} value={role} onChange={setRole} disabled={busy||self}/></label>
-      <button type="button" className="secondary" disabled={busy||self||role===user.role||isDefault&&role==="USER"}
+      <button type="button" className="secondary" disabled={busy||self||role===user.role}
         onClick={()=>onRole(user.telegramId,role)}>Сохранить</button>
     </div>
     <div className="admin-user-actions">
       {!isDefault&&eligible(user)&&<button className="text-button" type="button" disabled={busy} onClick={()=>onDefault(user.telegramId)}>Исполнитель по умолчанию</button>}
-      {!self&&<button className="danger-link" type="button" disabled={busy||isDefault}
+      {!self&&<button className="danger-link" type="button" disabled={busy}
         onClick={()=>onRemove(user.telegramId)}><Icon name="trash"/>Удалить доступ</button>}
     </div>
   </article>;
@@ -99,12 +99,16 @@ export default function AdminPanel({token,currentUser,onBack,onBusy,onFailure}:{
       <section className="panel admin-directory-summary">
         <div><small>Пользователи</small><strong>{directory.users.length}</strong></div>
         <div><small>Администраторы</small><strong>{directory.users.filter(u=>u.role==="ADMIN").length}</strong></div>
-        <div><small>Исполнитель по умолчанию</small><strong>{directory.defaultExecutorId}</strong></div>
+        <div><small>Исполнитель по умолчанию</small><strong>{directory.defaultExecutorId??"Не назначен"}</strong>
+          <small>Без активного назначенного исполнителя новые заказы получает администратор.</small>
+          {directory.defaultExecutorId&&<button className="secondary" type="button" disabled={busy||loading}
+            onClick={()=>{if(window.confirm("Снять назначение исполнителя по умолчанию? Новые заказы будет получать администратор."))void run(()=>setDefaultExecutor(token,""),"Назначение снято");}}>Снять назначение</button>}
+        </div>
       </section>
       <div className="section-row"><h2>Пользователи</h2><span className="muted">{filtered.length} из {directory.users.length}</span></div>
       <label className="admin-search"><span>Поиск</span><input value={query} onChange={e=>setQuery(e.target.value)} placeholder="Telegram ID, имя или роль"/></label>
       {!filtered.length?<div className="empty">Пользователи не найдены</div>:<div className="admin-user-list">{filtered.map(u=>
-        <UserRow key={u.telegramId} user={u} currentId={currentId} defaultId={directory.defaultExecutorId} busy={busy||loading}
+        <UserRow key={u.telegramId} user={u} currentId={currentId} defaultId={directory.defaultExecutorId??null} busy={busy||loading}
           onRole={(id,role)=>void run(()=>changeAccessRole(token,id,role),"Роль изменена")}
           onRemove={id=>{if(window.confirm("Удалить доступ пользователя "+id+"? Заказы будут сохранены."))void run(()=>removeAccessUser(token,id),"Доступ удалён");}}
           onDefault={id=>{if(window.confirm("Назначить пользователя "+id+" исполнителем по умолчанию для новых заказов?"))void run(()=>setDefaultExecutor(token,id),"Исполнитель обновлён");}}/>

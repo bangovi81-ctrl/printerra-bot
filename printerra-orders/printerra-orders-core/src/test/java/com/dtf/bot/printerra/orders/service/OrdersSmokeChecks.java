@@ -1,15 +1,24 @@
 package com.dtf.bot.printerra.orders.service;
+
 import com.dtf.bot.printerra.orders.dto.*;
 import com.dtf.bot.printerra.orders.enums.*;
 import com.dtf.bot.printerra.orders.exception.*;
-import com.dtf.bot.printerra.orders.mapper.*;
+import com.dtf.bot.printerra.orders.mapper.OrderMapper;
+import com.dtf.bot.printerra.orders.mapper.PrintSizeMapper;
 import com.dtf.bot.printerra.orders.model.*;
-import com.dtf.bot.printerra.orders.security.*;
-import com.dtf.bot.printerra.orders.spi.*;
+import com.dtf.bot.printerra.orders.security.OrderAccessPolicy;
+import com.dtf.bot.printerra.orders.security.OrderAuthenticationService;
+import com.dtf.bot.printerra.orders.spi.FileStoragePort;
+import com.dtf.bot.printerra.orders.spi.OrderRepositoryPort;
+import com.dtf.bot.printerra.orders.spi.OutboxRepositoryPort;
+import com.dtf.bot.printerra.orders.spi.RegistrationPort;
 import com.dtf.bot.printerra.orders.validation.OrderValidator;
+
 import java.io.ByteArrayInputStream;
 import java.io.InputStream;
-import java.time.*;
+import java.time.Clock;
+import java.time.Instant;
+import java.time.ZoneOffset;
 import java.util.*;
 
 public final class OrdersSmokeChecks {
@@ -35,7 +44,7 @@ public final class OrdersSmokeChecks {
         check(auth.authenticate("Bearer signed-test").equals(CREATOR),"JWT identity, current registration");
         expect(InvalidTokenException.class,()->auth.authenticate("Bearer forged"));
         var policy=new OrderAccessPolicy();var mapper=new OrderMapper(sizes);
-        var service=new OrderService(db,storage,registration,auth,policy,validator,mapper,CLOCK);
+        var service=new OrderService(db,storage,registration,policy,validator,mapper,CLOCK);
         var internal=new InternalOrderService(db,auth,policy,validator,CLOCK);
         var upload=new UploadPart("../design.cdr",3,()->new ByteArrayInputStream(new byte[]{1,2,3}));
         SizeRequest a3=new SizeRequest(ImageSize.A3,null,null);
@@ -95,6 +104,36 @@ public final class OrdersSmokeChecks {
         },CLOCK);
         check(delivery.deliverNext()&&outbox.retry==1,"Retry after notification network error");
         check(delivery.deliverNext()&&outbox.delivered,"Notification accepted");
+
+        // Registration can choose an ADMIN without any configured/registered EXECUTOR.
+        var admin=new Actor(UUID.randomUUID(),808L,UserRole.ADMIN);
+        var adminDb=new FakeRepo();var adminStorage=new FakeStorage();
+        RegistrationPort adminOnly=new RegistrationPort(){
+            public Long getDefaultExecutorId(){return admin.telegramId();}
+            public RegisteredUser getUserByTelegramId(long id){
+                throw new AssertionError("Creation must not lookup a separate executor profile");
+            }
+        };
+        var optional=new OrderService(adminDb,adminStorage,adminOnly,policy,validator,mapper,CLOCK);
+        var adminOrder=optional.create(admin,request,List.of(upload));
+        check(adminOrder.executorTelegramId()==808L&&adminOrder.status()==OrderStatus.OPEN,"Admin-only create");
+        check(adminDb.events.getFirst().recipientTelegramId()==808L,"Creation notification to admin");
+        var callbackAuth=new OrderAuthenticationService(token->admin,new RegistrationPort(){
+            public Long getDefaultExecutorId(){return 808L;}
+            public RegisteredUser getUserByTelegramId(long id){
+                if(id!=808L)throw new AccessDeniedException("Wrong actor");
+                return new RegisteredUser(admin.userId(),admin.telegramId(),"Admin",null,null,UserRole.ADMIN,true);
+            }
+        });
+        var adminCallback=new InternalOrderService(adminDb,callbackAuth,policy,validator,CLOCK);
+        check(adminCallback.start(12345,new StartOrderRequest(adminDb.events.getFirst().eventId(),808L)).status()
+                ==OrderStatus.IN_PROGRESS,"Fallback administrator can start via notification");
+        optional.changeStatus(admin,12345,new StatusRequest(OrderStatus.CLOSED));
+        check(adminDb.events.getLast().type()==EventType.ORDER_CLOSED&&adminDb.events.getLast().recipientTelegramId()==808L,"Admin closes; creator notified");
+        // A staff user may create an order even before the permitted administrator's first login.
+        optional.create(CREATOR,new CreateOrderRequest(12346,"12345678",PickupPoint.IZMAIL,"No executor",
+                UploadMode.OTHER,1,null),List.of(upload));
+        check(adminDb.events.getLast().recipientTelegramId()==808L,"Fallback recipient does not require an existing profile");
     }
     static class FakeRepo implements OrderRepositoryPort {
         final Map<Integer,OrderAggregate> rows=new LinkedHashMap<>();

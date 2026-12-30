@@ -26,10 +26,14 @@ try {
         if(method==="POST"){
           const body=req.postDataJSON();entries.push({telegramId:body.telegramId,role:body.role,firstName:null,lastName:null,username:null,registered:false,profileActive:false});
         }else if(method==="PATCH"){
-          entries.find(u=>path.endsWith("/"+u.telegramId)).role=req.postDataJSON().role;
+          const entry=entries.find(u=>path.endsWith("/"+u.telegramId));
+          entry.role=req.postDataJSON().role;
+          if(entry.telegramId===defaultId&&entry.role==="USER")defaultId=null;
         }else if(method==="DELETE"){
-          entries.splice(entries.findIndex(u=>path.endsWith("/"+u.telegramId)),1);
-        }else if(method==="PUT"){defaultId=req.postDataJSON().telegramId;}
+          const index=entries.findIndex(u=>path.endsWith("/"+u.telegramId));
+          if(entries[index].telegramId===defaultId)defaultId=null;
+          entries.splice(index,1);
+        }else if(method==="PUT"){defaultId=req.postDataJSON().telegramId||null;}
         return route.fulfill({status:204,body:""});
       }
       if(path.startsWith("/api/"))return route.fulfill({status:404});
@@ -56,8 +60,21 @@ try {
       await card.getByRole("button",{name:"Удалить доступ"}).click();
       await card.waitFor({state:"detached"});
       assert.ok(await page.locator(".admin-user").filter({hasText:"Telegram ID: 101"}).getByLabel("Роль пользователя 101").isDisabled());
-      assert.ok(await page.locator(".admin-user").filter({hasText:"Telegram ID: 202"}).getByRole("button",{name:"Удалить доступ"}).isDisabled());
-      assert.ok(calls>=4);
+      const executor=page.locator(".admin-user").filter({hasText:"Telegram ID: 202"});
+      // Explicit clearing and re-setting the default, then removing the last executor.
+      page.once("dialog",d=>d.accept());
+      await page.getByRole("button",{name:"Снять назначение"}).click();
+      await page.getByText("Не назначен",{exact:true}).waitFor();
+      page.once("dialog",d=>d.accept());
+      await executor.getByRole("button",{name:"Исполнитель по умолчанию"}).click();
+      await executor.getByText("По умолчанию",{exact:true}).waitFor();
+      page.once("dialog",d=>d.accept());
+      await executor.getByRole("button",{name:"Удалить доступ"}).click();
+      await executor.waitFor({state:"detached"});
+      await page.getByText("Не назначен",{exact:true}).waitFor();
+      assert.equal(entries.length,1);
+      assert.equal(entries[0].role,"ADMIN");
+      assert.ok(calls>=7);
     }else{
       assert.equal(await entry.count(),0);assert.equal(calls,0);
     }
