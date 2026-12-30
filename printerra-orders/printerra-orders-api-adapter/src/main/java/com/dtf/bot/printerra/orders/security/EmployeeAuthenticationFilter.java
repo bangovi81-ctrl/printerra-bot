@@ -3,6 +3,7 @@ import com.dtf.bot.printerra.orders.api.OrderAuthenticationApi;
 import com.dtf.bot.printerra.orders.exception.*;
 import jakarta.servlet.*;
 import jakarta.servlet.http.*;
+import org.jspecify.annotations.NonNull;
 import org.springframework.web.filter.OncePerRequestFilter;
 import java.io.IOException;
 
@@ -16,8 +17,8 @@ public final class EmployeeAuthenticationFilter extends OncePerRequestFilter {
         return ("GET".equals(method) || "HEAD".equals(method) || "OPTIONS".equals(method))
                 && path.matches("/api/v1/orders/downloads/[A-Za-z0-9_-]{43}");
     }
-    @Override protected void doFilterInternal(HttpServletRequest request,HttpServletResponse response,
-            FilterChain chain)throws ServletException,IOException{
+    @Override protected void doFilterInternal(HttpServletRequest request, HttpServletResponse response,
+                                              @NonNull FilterChain chain)throws ServletException,IOException{
         try{
             request.setAttribute("authenticatedActor",authentication.authenticate(request.getHeader("Authorization")));
         }catch(InvalidTokenException ex){reject(response,401,"INVALID_ACCESS_TOKEN");return;}

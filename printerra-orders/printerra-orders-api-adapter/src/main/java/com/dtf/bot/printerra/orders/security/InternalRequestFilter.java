@@ -1,6 +1,7 @@
 package com.dtf.bot.printerra.orders.security;
 import jakarta.servlet.*;
 import jakarta.servlet.http.*;
+import org.jspecify.annotations.NonNull;
 import org.springframework.web.filter.OncePerRequestFilter;
 import java.io.IOException;
 import java.nio.charset.StandardCharsets;
@@ -12,8 +13,8 @@ public final class InternalRequestFilter extends OncePerRequestFilter {
             throw new IllegalArgumentException("ORDERS_NOTIFICATIONS_TOKEN required");
         secret=token.getBytes(StandardCharsets.UTF_8);
     }
-    @Override protected void doFilterInternal(HttpServletRequest request,HttpServletResponse response,
-            FilterChain chain)throws ServletException,IOException{
+    @Override protected void doFilterInternal(HttpServletRequest request, HttpServletResponse response,
+                                              @NonNull FilterChain chain)throws ServletException,IOException{
         String header=request.getHeader("Authorization");
         if(header==null||header.length()>4096||!header.startsWith("Bearer ")
                 ||!MessageDigest.isEqual(secret,header.substring(7).getBytes(StandardCharsets.UTF_8))){
